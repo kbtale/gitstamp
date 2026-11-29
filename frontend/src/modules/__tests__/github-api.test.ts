@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { checkAppInstallation, createPublicRepo } from '../github-api';
+import { checkAppInstallation, createPublicRepo, starRepo } from '../github-api';
 import { setStoredToken, getStoredToken } from '../auth-pkce';
 
 describe('github-api auth and installation checks', () => {
@@ -117,5 +117,36 @@ describe('github-api auth and installation checks', () => {
     } as Response);
 
     await expect(checkAppInstallation('ghu_token', 'kbtale')).resolves.toBeNull();
+  });
+
+  it('stars the repository with clean headers and fails safely on 403', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 204
+    } as Response);
+    globalThis.fetch = fetchMock;
+
+    await expect(starRepo('ghu_token', 'kbtale', 'gitstamp')).resolves.toBe(true);
+    expect(fetchMock).toHaveBeenCalledWith(
+      'https://api.github.com/user/starred/kbtale/gitstamp',
+      expect.objectContaining({
+        method: 'PUT',
+        headers: expect.objectContaining({
+          Authorization: 'Bearer ghu_token',
+          Accept: 'application/vnd.github+json',
+          'X-GitHub-Api-Version': '2022-11-28'
+        })
+      })
+    );
+    const headers = fetchMock.mock.calls[0][1].headers as Record<string, string>;
+    expect(headers['Content-Length']).toBeUndefined();
+
+    setStoredToken('ghu_token');
+    globalThis.fetch = vi.fn().mockResolvedValue({
+      ok: false,
+      status: 403
+    } as Response);
+    await expect(starRepo('ghu_token', 'kbtale', 'gitstamp')).resolves.toBe(false);
+    expect(getStoredToken()).toBe('ghu_token');
   });
 });

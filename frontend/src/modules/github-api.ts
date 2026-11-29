@@ -215,17 +215,20 @@ export async function starRepo(
   token: string,
   owner: string,
   repo: string
-): Promise<void> {
+): Promise<boolean> {
   try {
-    await fetch(`https://api.github.com/user/starred/${owner}/${repo}`, {
+    const res = await fetch(`https://api.github.com/user/starred/${owner}/${repo}`, {
       method: 'PUT',
       headers: {
         Authorization: `Bearer ${token}`,
-        Accept: 'application/vnd.github.v3+json',
-        'Content-Length': '0'
+        Accept: 'application/vnd.github+json',
+        'X-GitHub-Api-Version': '2022-11-28'
       }
     });
-  } catch {}
+    return res.ok;
+  } catch {
+    return false;
+  }
 }
 
 export async function fetchUserContributions(
