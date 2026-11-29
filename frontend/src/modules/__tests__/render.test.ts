@@ -1,10 +1,12 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { RENDER_MJS_TEMPLATE, RENDER_YML_TEMPLATE } from '../templates';
 import {
   buildYearCommits,
   determineQuartileThresholds,
+  fetchContributionCalendar,
+  fetchContributionCalendarSafe,
   formatDate,
   sanitizeGitIdentity
 } from '../../../../templates/render.mjs';
@@ -72,5 +74,57 @@ describe('render.mjs safety and scheduling', () => {
     expect(commits.length).toBe(1);
     expect(commits[0].dateStr).toBe(formatDate(new Date(Date.UTC(2025, 11, 28 + 26 * 7))));
     expect(commits[0].count).toBe(15);
+  });
+
+  const originalFetch = globalThis.fetch;
+
+  afterEach(() => {
+    globalThis.fetch = originalFetch;
+  });
+
+  it('queries user(login) instead of viewer so GitHub Actions GITHUB_TOKEN works', async () => {
+    const mockCalendar = {
+      weeks: [{ contributionDays: [{ date: '2026-01-01', contributionCount: 4, contributionLevel: 'SECOND_QUARTILE' }] }]
+    };
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        data: {
+          user: {
+            contributionsCollection: {
+              contributionCalendar: mockCalendar
+            }
+          }
+        }
+      })
+    } as Response);
+    globalThis.fetch = fetchMock;
+
+    const result = await fetchContributionCalendar('ghs_actions_token', 'kbtale', '2025-01-01T00:00:00Z', '2025-12-31T23:59:59Z');
+    expect(result).toEqual(mockCalendar);
+
+    const body = JSON.parse(fetchMock.mock.calls[0][1].body as string);
+    expect(body.query).toContain('user(login: $login)');
+    expect(body.query).not.toContain('viewer');
+    expect(body.variables).toEqual({
+      login: 'kbtale',
+      from: '2025-01-01T00:00:00Z',
+      to: '2025-12-31T23:59:59Z'
+    });
+  });
+
+  it('falls back to an empty calendar when GraphQL returns errors so rendering still succeeds', async () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    globalThis.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        errors: [{ message: 'Something went wrong while executing your query' }]
+      })
+    } as Response);
+
+    const calendar = await fetchContributionCalendarSafe('ghs_actions_token', 'kbtale');
+    expect(calendar).toEqual({ weeks: [] });
+    expect(warnSpy).toHaveBeenCalled();
+    warnSpy.mockRestore();
   });
 });

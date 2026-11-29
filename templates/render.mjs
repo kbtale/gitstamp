@@ -37,13 +37,13 @@ export function formatDate(date) {
   return `${y}-${m}-${d}`;
 }
 
-export async function fetchContributionCalendar(token, from, to) {
+export async function fetchContributionCalendar(token, login, from, to) {
   let query;
-  let variables = {};
+  let variables;
   if (from && to) {
     query = `
-      query($from: DateTime!, $to: DateTime!) {
-        viewer {
+      query($login: String!, $from: DateTime!, $to: DateTime!) {
+        user(login: $login) {
           contributionsCollection(from: $from, to: $to) {
             contributionCalendar {
               weeks {
@@ -58,11 +58,11 @@ export async function fetchContributionCalendar(token, from, to) {
         }
       }
     `;
-    variables = { from, to };
+    variables = { login, from, to };
   } else {
     query = `
-      query {
-        viewer {
+      query($login: String!) {
+        user(login: $login) {
           contributionsCollection {
             contributionCalendar {
               weeks {
@@ -77,6 +77,7 @@ export async function fetchContributionCalendar(token, from, to) {
         }
       }
     `;
+    variables = { login };
   }
 
   const res = await fetch('https://api.github.com/graphql', {
@@ -99,7 +100,21 @@ export async function fetchContributionCalendar(token, from, to) {
     throw new Error(`GraphQL errors: ${JSON.stringify(json.errors)}`);
   }
 
-  return json.data.viewer.contributionsCollection.contributionCalendar;
+  const calendar = json.data?.user?.contributionsCollection?.contributionCalendar;
+  if (!calendar) {
+    throw new Error(`Could not load contribution calendar for user ${login}`);
+  }
+
+  return calendar;
+}
+
+export async function fetchContributionCalendarSafe(token, login, from, to) {
+  try {
+    return await fetchContributionCalendar(token, login, from, to);
+  } catch (err) {
+    console.warn(`Warning: ${err instanceof Error ? err.message : String(err)}. Falling back to default thresholds.`);
+    return { weeks: [] };
+  }
 }
 
 export function determineQuartileThresholds(calendar, flattenBackground = true) {
@@ -254,6 +269,7 @@ export async function main() {
 
   const authorName = sanitizeGitIdentity(art.authorName, 'authorName');
   const authorEmail = sanitizeGitIdentity(art.authorEmail, 'authorEmail');
+  const targetLogin = (process.env.GITHUB_REPOSITORY_OWNER || authorName).trim();
 
   const token = process.env.GITHUB_TOKEN || process.env.GH_TOKEN;
   if (!token) {
@@ -289,13 +305,13 @@ export async function main() {
     let totalCols;
 
     if (isRolling) {
-      calendar = await fetchContributionCalendar(token);
+      calendar = await fetchContributionCalendarSafe(token, targetLogin);
       col0Sunday = new Date(currentSunday.getTime() - 52 * 7 * 86400000);
       totalCols = 53;
     } else {
       const from = `${yr}-01-01T00:00:00Z`;
       const to = `${yr}-12-31T23:59:59Z`;
-      calendar = await fetchContributionCalendar(token, from, to);
+      calendar = await fetchContributionCalendarSafe(token, targetLogin, from, to);
       const jan1 = new Date(Date.UTC(yr, 0, 1));
       const jan1Day = jan1.getUTCDay();
       col0Sunday = new Date(Date.UTC(yr, 0, 1 - jan1Day));
