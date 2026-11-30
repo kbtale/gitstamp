@@ -3,11 +3,13 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { RENDER_MJS_TEMPLATE, RENDER_YML_TEMPLATE } from '../templates';
 import {
+  buildPushPlan,
   buildYearCommits,
   determineQuartileThresholds,
   fetchContributionCalendar,
   fetchContributionCalendarSafe,
   formatDate,
+  parseOwnCommitsByDate,
   sanitizeGitIdentity
 } from '../../../../templates/render.mjs';
 
@@ -126,5 +128,60 @@ describe('render.mjs safety and scheduling', () => {
     expect(calendar).toEqual({ weeks: [] });
     expect(warnSpy).toHaveBeenCalled();
     warnSpy.mockRestore();
+  });
+
+  it('uses compact flattened thresholds on empty and quiet years', () => {
+    const emptyFlat = determineQuartileThresholds({ weeks: [] }, true);
+    expect(emptyFlat.thresholds).toEqual({ 0: 0, 1: 1, 2: 2, 3: 4, 4: 6 });
+
+    const quietCalendar = {
+      weeks: [
+        {
+          contributionDays: [
+            { date: '2018-03-01', contributionCount: 1, contributionLevel: 'FIRST_QUARTILE' },
+            { date: '2018-05-01', contributionCount: 1, contributionLevel: 'FIRST_QUARTILE' }
+          ]
+        }
+      ]
+    };
+    const quietFlat = determineQuartileThresholds(quietCalendar, true);
+    expect(quietFlat.thresholds).toEqual({ 0: 0, 1: 1, 2: 4, 3: 8, 4: 12 });
+  });
+
+  it('splits large commit histories into <= 500-commit push batches so GitHub indexes every commit', () => {
+    const shas = Array.from({ length: 1250 }, (_, i) => `sha-${i + 1}`);
+    expect(buildPushPlan(shas, 500)).toEqual([
+      { sha: 'sha-500', force: true },
+      { sha: 'sha-1000', force: false },
+      { sha: 'sha-1250', force: false }
+    ]);
+
+    expect(buildPushPlan(['sha-1', 'sha-2'], 500)).toEqual([
+      { sha: 'sha-2', force: true }
+    ]);
+
+    expect(buildPushPlan([], 500)).toEqual([]);
+  });
+
+  it('subtracts prior gitstamp-art commits so re-renders do not inflate p95 thresholds', () => {
+    const ownCounts = parseOwnCommitsByDate('2018-11-01\n2018-11-01\n2018-11-01\n2018-11-02\n');
+    expect(ownCounts.get('2018-11-01')).toBe(3);
+    expect(ownCounts.get('2018-11-02')).toBe(1);
+
+    const calendarWithOwnRender = {
+      weeks: [
+        {
+          contributionDays: [
+            { date: '2018-03-01', contributionCount: 1, contributionLevel: 'FIRST_QUARTILE' },
+            { date: '2018-11-01', contributionCount: 3, contributionLevel: 'FOURTH_QUARTILE' }
+          ]
+        }
+      ]
+    };
+
+    const result = determineQuartileThresholds(calendarWithOwnRender, true, ownCounts);
+    expect(result.existingMap.get('2018-11-01')).toBe(0);
+    expect(result.existingMap.get('2018-03-01')).toBe(1);
+    expect(result.thresholds).toEqual({ 0: 0, 1: 1, 2: 4, 3: 8, 4: 12 });
   });
 });

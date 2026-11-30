@@ -117,7 +117,38 @@ export async function fetchContributionCalendarSafe(token, login, from, to) {
   }
 }
 
-export function determineQuartileThresholds(calendar, flattenBackground = true) {
+export function parseOwnCommitsByDate(gitLogOutput) {
+  const counts = new Map();
+  for (const rawLine of (gitLogOutput || '').split(/\r?\n/)) {
+    const dateStr = rawLine.trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
+      counts.set(dateStr, (counts.get(dateStr) || 0) + 1);
+    }
+  }
+  return counts;
+}
+
+export function buildPushPlan(commitShas, batchSize = 500) {
+  if (!Array.isArray(commitShas) || commitShas.length === 0) {
+    return [];
+  }
+  const size = Math.max(1, Math.floor(batchSize));
+  const plan = [];
+  for (let i = size - 1; i < commitShas.length; i += size) {
+    plan.push({ sha: commitShas[i], force: plan.length === 0 });
+  }
+  const lastSha = commitShas[commitShas.length - 1];
+  if (plan.length === 0 || plan[plan.length - 1].sha !== lastSha) {
+    plan.push({ sha: lastSha, force: plan.length === 0 });
+  }
+  return plan;
+}
+
+export function determineQuartileThresholds(
+  calendar,
+  flattenBackground = true,
+  ownCommitsByDate = new Map()
+) {
   const levelMap = {
     NONE: 0,
     FIRST_QUARTILE: 1,
@@ -137,14 +168,16 @@ export function determineQuartileThresholds(calendar, flattenBackground = true) 
 
   for (const week of calendar.weeks || []) {
     for (const day of week.contributionDays || []) {
-      existingMap.set(day.date, day.contributionCount);
+      const ownCount = ownCommitsByDate.get(day.date) || 0;
+      const externalCount = Math.max(0, day.contributionCount - ownCount);
+      existingMap.set(day.date, externalCount);
       const lvl = levelMap[day.contributionLevel];
-      if (day.contributionCount > 0) {
-        activeCounts.push(day.contributionCount);
+      if (externalCount > 0) {
+        activeCounts.push(externalCount);
       }
-      if (lvl >= 1 && lvl <= 4) {
-        if (day.contributionCount < minCounts[lvl]) {
-          minCounts[lvl] = day.contributionCount;
+      if (ownCount === 0 && lvl >= 1 && lvl <= 4) {
+        if (externalCount < minCounts[lvl]) {
+          minCounts[lvl] = externalCount;
         }
       }
     }
@@ -152,12 +185,14 @@ export function determineQuartileThresholds(calendar, flattenBackground = true) 
 
   if (flattenBackground) {
     activeCounts.sort((a, b) => a - b);
-    let p95 = 0;
-    if (activeCounts.length > 0) {
+    let q;
+    if (activeCounts.length === 0) {
+      q = 2;
+    } else {
       const idx = Math.min(activeCounts.length - 1, Math.floor(activeCounts.length * 0.95));
-      p95 = activeCounts[idx];
+      const p95 = activeCounts[idx];
+      q = Math.max(4, Math.min(50, p95 + 2));
     }
-    const q = Math.max(12, Math.min(50, p95 + 2));
     return {
       existingMap,
       thresholds: {
@@ -290,6 +325,11 @@ export async function main() {
   const commitsByDate = [];
   const processedDates = new Set();
 
+  let ownCommitsByDate = new Map();
+  try {
+    ownCommitsByDate = parseOwnCommitsByDate(runGit(['log', '--format=%ad', '--date=short']));
+  } catch {}
+
   for (const yearNum of yearsToProcess) {
     const yr = Number(yearNum);
     if (!Number.isFinite(yr)) {
@@ -320,7 +360,7 @@ export async function main() {
       totalCols = Math.ceil(totalDays / 7);
     }
 
-    const { existingMap, thresholds } = determineQuartileThresholds(calendar, flattenBg);
+    const { existingMap, thresholds } = determineQuartileThresholds(calendar, flattenBg, ownCommitsByDate);
     const yearCommits = buildYearCommits({
       year: yr,
       isRolling,
@@ -367,7 +407,21 @@ export async function main() {
   }
 
   runGit(['branch', '-M', 'main']);
-  runGit(['push', '-f', 'origin', 'main']);
+  const commitShas = runGit(['rev-list', '--reverse', 'main'])
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+  const pushPlan = buildPushPlan(commitShas, 500);
+  if (pushPlan.length === 0) {
+    runGit(['push', '-f', 'origin', 'main']);
+  } else {
+    for (const step of pushPlan) {
+      const args = step.force
+        ? ['push', '-f', 'origin', `${step.sha}:refs/heads/main`]
+        : ['push', 'origin', `${step.sha}:refs/heads/main`];
+      runGit(args);
+    }
+  }
 }
 
 const isDirectExecution = process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href;
