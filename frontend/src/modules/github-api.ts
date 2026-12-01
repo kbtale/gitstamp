@@ -89,6 +89,30 @@ export async function createPublicRepo(
   };
 }
 
+export async function deleteRepo(
+  token: string,
+  owner: string,
+  repo: string
+): Promise<void> {
+  const res = await fetch(`https://api.github.com/repos/${owner}/${repo}`, {
+    method: 'DELETE',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      Accept: 'application/vnd.github+json',
+      'X-GitHub-Api-Version': '2022-11-28'
+    }
+  });
+
+  if (!res.ok) {
+    if (res.status === 401) {
+      clearAuth();
+      window.dispatchEvent(new CustomEvent('gitstamp:auth-expired'));
+    }
+    const errorData = await res.json().catch(() => ({}));
+    throw new Error(errorData.message || `Failed to delete repository: ${res.statusText}`);
+  }
+}
+
 export async function getFile(
   token: string,
   owner: string,

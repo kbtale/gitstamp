@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { checkAppInstallation, createPublicRepo, starRepo } from '../github-api';
+import { checkAppInstallation, createPublicRepo, deleteRepo, starRepo } from '../github-api';
 import { setStoredToken, getStoredToken } from '../auth-pkce';
 
 describe('github-api auth and installation checks', () => {
@@ -147,6 +147,39 @@ describe('github-api auth and installation checks', () => {
       status: 403
     } as Response);
     await expect(starRepo('ghu_token', 'kbtale', 'gitstamp')).resolves.toBe(false);
+    expect(getStoredToken()).toBe('ghu_token');
+  });
+
+  it('deletes a repository cleanly and preserves auth on 403', async () => {
+    setStoredToken('ghu_token');
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 204
+    } as Response);
+    globalThis.fetch = fetchMock;
+
+    await expect(deleteRepo('ghu_token', 'kbtale', 'gitstamp-art')).resolves.toBeUndefined();
+    expect(fetchMock).toHaveBeenCalledWith(
+      'https://api.github.com/repos/kbtale/gitstamp-art',
+      expect.objectContaining({
+        method: 'DELETE',
+        headers: expect.objectContaining({
+          Authorization: 'Bearer ghu_token',
+          Accept: 'application/vnd.github+json'
+        })
+      })
+    );
+
+    globalThis.fetch = vi.fn().mockResolvedValue({
+      ok: false,
+      status: 403,
+      statusText: 'Forbidden',
+      json: async () => ({ message: 'Resource not accessible by integration' })
+    } as Response);
+
+    await expect(deleteRepo('ghu_token', 'kbtale', 'gitstamp-art')).rejects.toThrow(
+      'Resource not accessible by integration'
+    );
     expect(getStoredToken()).toBe('ghu_token');
   });
 });
