@@ -1,10 +1,11 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   buildDeployArtPayload,
   buildUnstampArtPayload,
   getAppInstallUrl,
   getMissingAppPermissions,
-  isAppInstallationError
+  isAppInstallationError,
+  unstampArtworkFromGithub
 } from '../deploy-controller';
 import { ArtworkItem, ContributionLevel, UserProfile } from '../../types';
 
@@ -83,5 +84,83 @@ describe('deploy-controller payload builders', () => {
         contents: 'write'
       })
     ).toEqual(['Administration (Read and write)', 'Workflows (Read and write)']);
+  });
+
+  const originalFetch = globalThis.fetch;
+
+  afterEach(() => {
+    globalThis.fetch = originalFetch;
+  });
+
+  it('refuses to delete a repository during unstamp when art.json is missing', async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          name: 'personal-app',
+          owner: { login: 'octocat' },
+          html_url: 'https://github.com/octocat/personal-app',
+          default_branch: 'main'
+        })
+      } as Response)
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 404
+      } as Response);
+    globalThis.fetch = fetchMock;
+
+    await expect(
+      unstampArtworkFromGithub({
+        token: 'ghu_token',
+        user: mockUser,
+        repoName: 'personal-app',
+        currentYear: 2026,
+        webAppUrl: 'https://gitstamp.vercel.app',
+        callbacks: { onStep: vi.fn() }
+      })
+    ).rejects.toThrow('no art.json found');
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('deletes a verified GitStamp repository during unstamp so GitHub clears stamped commits', async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          name: 'gitstamp-art',
+          owner: { login: 'octocat' },
+          html_url: 'https://github.com/octocat/gitstamp-art',
+          default_branch: 'main'
+        })
+      } as Response)
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          sha: 'abc123',
+          content: btoa('{"matrix":[]}')
+        })
+      } as Response)
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 204
+      } as Response);
+    globalThis.fetch = fetchMock;
+
+    await unstampArtworkFromGithub({
+      token: 'ghu_token',
+      user: mockUser,
+      repoName: 'gitstamp-art',
+      currentYear: 2026,
+      webAppUrl: 'https://gitstamp.vercel.app',
+      callbacks: { onStep: vi.fn() }
+    });
+
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(fetchMock.mock.calls[2][0]).toBe('https://api.github.com/repos/octocat/gitstamp-art');
+    expect(fetchMock.mock.calls[2][1].method).toBe('DELETE');
   });
 });

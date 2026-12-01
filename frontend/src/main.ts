@@ -1643,9 +1643,9 @@ btnUnstamp.addEventListener('click', async () => {
 
   const repoName = repoNameInput.value.trim() || 'gitstamp-art';
   const confirmed = await showConfirmDialog({
-    title: `Unstamp @${currentUser.login}/${repoName}?`,
-    message: 'This clears art.json and triggers an orphan history sync so all GitStamp commits are removed from your contribution graph. Your other repositories are untouched.',
-    confirmLabel: 'Unstamp Art',
+    title: `Delete & Unstamp @${currentUser.login}/${repoName}?`,
+    message: 'This permanently deletes your dedicated GitStamp art repository (after verifying it contains art.json) so GitHub removes all stamped commits from your profile graph immediately. Your other repositories are never touched.',
+    confirmLabel: 'Delete & Unstamp',
     cancelLabel: 'Cancel',
     danger: true
   });
@@ -1657,7 +1657,7 @@ btnUnstamp.addEventListener('click', async () => {
   deployStepsContainer.style.display = 'flex';
   btnDeploy.disabled = true;
   btnUnstamp.disabled = true;
-  btnUnstamp.textContent = 'Unstamping…';
+  btnUnstamp.textContent = 'Removing…';
 
   try {
     await unstampArtworkFromGithub({
@@ -1668,15 +1668,20 @@ btnUnstamp.addEventListener('click', async () => {
       webAppUrl: window.location.href,
       callbacks: { onStep: setStepStatus }
     });
-    showToast(`Unstamp triggered on @${currentUser.login}/${repoName}`, 'success', 5500);
+    repoStatusBadge.textContent = 'New Repo';
+    repoStatusBadge.classList.remove('is-connected');
+    headerRepoDot.classList.remove('is-online');
+    yearContributionsCache.clear();
+    await loadUserContributions(activePreviewYear);
+    showToast(`Deleted @${currentUser.login}/${repoName}. Stamped commits removed from your graph.`, 'success', 5500);
   } catch (err: any) {
     const msg = err.message || String(err);
     if (stepRepo.className.includes('running')) {
-      setStepStatus('repo', 'error', `1. Repository check failed: ${msg}`);
+      setStepStatus('repo', 'error', `1. Verification failed: ${msg}`);
     } else if (stepFiles.className.includes('running')) {
-      setStepStatus('files', 'error', `2. Clear failed: ${msg}`);
+      setStepStatus('files', 'error', `2. Repository delete failed: ${msg}`);
     } else {
-      setStepStatus('dispatch', 'error', `3. Workflow dispatch failed: ${msg}`);
+      setStepStatus('dispatch', 'error', `3. Cleanup failed: ${msg}`);
     }
     if (isAppInstallationError(msg)) {
       await promptInstallOrFixApp(repoName);

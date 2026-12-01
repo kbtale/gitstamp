@@ -2,6 +2,7 @@ import { ArtConfig, ArtworkItem, ContributionLevel, UserProfile } from '../types
 import {
   checkRepoExists,
   createPublicRepo,
+  deleteRepo,
   getFile,
   putFile,
   starRepo,
@@ -193,10 +194,10 @@ export async function unstampArtworkFromGithub(params: {
   webAppUrl: string;
   callbacks: DeployCallbacks;
 }): Promise<void> {
-  const { token, user, repoName, currentYear, webAppUrl, callbacks } = params;
+  const { token, user, repoName, callbacks } = params;
   const owner = user.login;
 
-  callbacks.onStep('repo', 'running', `1. Checking @${owner}/${repoName}…`);
+  callbacks.onStep('repo', 'running', `1. Verifying GitStamp repository @${owner}/${repoName}…`);
   callbacks.onStep('files', 'pending');
   callbacks.onStep('dispatch', 'pending');
 
@@ -204,47 +205,18 @@ export async function unstampArtworkFromGithub(params: {
   if (!repo) {
     throw new Error(`Repository @${owner}/${repoName} does not exist yet`);
   }
-  callbacks.onStep('repo', 'success', `1. Connected to @${owner}/${repoName}`);
 
-  callbacks.onStep('files', 'running', '2. Writing clean empty art.json…');
-  const emptyArt = buildUnstampArtPayload(user, currentYear);
+  const existingArtFile = await getFile(token, owner, repoName, 'art.json');
+  if (!existingArtFile) {
+    throw new Error(
+      `Refused to delete @${owner}/${repoName}: no art.json found. GitStamp only deletes repositories it manages.`
+    );
+  }
+  callbacks.onStep('repo', 'success', `1. Verified GitStamp repo @${owner}/${repoName}`);
 
-  const artSha = (await getFile(token, owner, repoName, 'art.json'))?.sha;
-  await putFile(
-    token,
-    owner,
-    repoName,
-    'art.json',
-    JSON.stringify(emptyArt, null, 2),
-    'chore(gitstamp): clear contribution artwork',
-    artSha
-  );
+  callbacks.onStep('files', 'running', `2. Deleting @${owner}/${repoName} to purge stamped commits…`);
+  await deleteRepo(token, owner, repoName);
+  callbacks.onStep('files', 'success', `2. Deleted @${owner}/${repoName}`);
 
-  const mjsSha = (await getFile(token, owner, repoName, 'scripts/render.mjs'))?.sha;
-  await putFile(
-    token,
-    owner,
-    repoName,
-    'scripts/render.mjs',
-    RENDER_MJS_TEMPLATE,
-    'chore(gitstamp): sync renderer engine',
-    mjsSha
-  );
-
-  const readmeSha = (await getFile(token, owner, repoName, 'README.md'))?.sha;
-  await putFile(
-    token,
-    owner,
-    repoName,
-    'README.md',
-    generateReadme(emptyArt.matrix, owner, webAppUrl, [currentYear]),
-    'docs(gitstamp): clear artwork preview',
-    readmeSha
-  );
-
-  callbacks.onStep('files', 'success', '2. Artwork cleared in repository');
-
-  callbacks.onStep('dispatch', 'running', '3. Triggering clean orphan sync…');
-  await triggerWorkflow(token, owner, repoName, 'render.yml', repo.default_branch);
-  callbacks.onStep('dispatch', 'success', '3. Unstamp workflow dispatched. Stamped commits will clear shortly.');
+  callbacks.onStep('dispatch', 'success', '3. Done. Stamped commits clear from your profile graph shortly.');
 }
