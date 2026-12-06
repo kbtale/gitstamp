@@ -30,7 +30,6 @@
       </a>
       <span class="header-sep" aria-hidden="true">/</span>
       <button type="button" class="repo-pill-btn" id="btn-open-deploy-pill" title="Configure target repository and deployment">
-        <span class="status-dot" id="header-repo-dot" aria-hidden="true"></span>
         <span class="repo-pill-text" id="header-repo-pill-text" translate="no">gitstamp-art</span>
       </button>
     </div>
@@ -67,7 +66,6 @@
     <section class="hero-studio-section" id="studio-main" aria-label="GitStamp Studio">
       <div class="stage-column">
         <div class="hero-intro">
-          <p class="hero-eyebrow">GITHUB CONTRIBUTION GRAPH ART STUDIO</p>
           <h1 class="hero-headline">Turn your GitHub graph into living pixel art.</h1>
           <p class="hero-subcopy">
             Type text, pick a preset, or drop a logo. Auto-centers weekly in one isolated repo. Unstamp in one click.
@@ -310,7 +308,6 @@
     <section class="editorial-section" id="how-it-works" aria-labelledby="how-heading">
       <div class="editorial-container">
         <div class="editorial-head">
-          <p class="section-eyebrow-mono">01 / WORKFLOW</p>
           <h2 class="editorial-title" id="how-heading">Three steps from blank grid to live profile.</h2>
           <p class="editorial-lead">
             No local scripts, no personal access tokens to paste, and no hand-edited git timestamps. Everything runs transparently inside GitHub.
@@ -381,7 +378,6 @@
     <section class="editorial-section editorial-section-alt" id="architecture" aria-labelledby="arch-heading">
       <div class="editorial-container">
         <div class="editorial-head">
-          <p class="section-eyebrow-mono">02 / ARCHITECTURE &amp; SAFETY</p>
           <h2 class="editorial-title" id="arch-heading">Zero touch on your real repositories.</h2>
           <p class="editorial-lead">
             Every commit lives inside a single isolated repository you own and inspect. Nothing is ever written to your codebases, forks, or organizations.
@@ -422,22 +418,18 @@
 
         <div class="specs-grid">
           <div class="spec-card">
-            <div class="spec-kicker">ENGINE</div>
             <h3 class="spec-title"><code>git fast-import</code> orphan stream</h3>
             <p class="spec-body">Generates commits in a single memory stream without <code>execSync</code> or shell interpolation. Repository size stays tiny.</p>
           </div>
           <div class="spec-card">
-            <div class="spec-kicker">RELIABILITY</div>
             <h3 class="spec-title">Chunked <code>&lt;= 500</code> push batching</h3>
             <p class="spec-body">Splits large multi-year renders into 500-commit pushes so GitHub's ~1,000-commit push indexer never drops earlier columns.</p>
           </div>
           <div class="spec-card">
-            <div class="spec-kicker">PRECISION</div>
             <h3 class="spec-title">Self-commit GraphQL subtraction</h3>
             <p class="spec-body">Queries <code>user(login)</code> via GraphQL and subtracts prior <code>gitstamp-art</code> commits so re-renders never escalate commit counts.</p>
           </div>
           <div class="spec-card">
-            <div class="spec-kicker">REVERSIBILITY</div>
             <h3 class="spec-title">Instant verified Unstamp</h3>
             <p class="spec-body">Checks for <code>art.json</code>, deletes the isolated art repo via API, and triggers immediate GitHub graph cache removal.</p>
           </div>
@@ -449,7 +441,6 @@
       <div class="editorial-container">
         <div class="agent-callout">
           <div class="agent-copy">
-            <p class="section-eyebrow-mono">03 / AGENT-READY</p>
             <h2 class="editorial-title" id="agent-heading">Or tell your AI coding agent to do it.</h2>
             <p class="editorial-lead">
               Paste this prompt into Claude Code, Cursor, Antigravity, or Codex to design a custom banner or convert your brand mark into a live GitHub graph.

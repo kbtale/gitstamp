@@ -76,7 +76,6 @@ const btnOpenAuth = document.getElementById('btn-open-auth') as HTMLButtonElemen
 const btnOpenDeploy = document.getElementById('btn-open-deploy') as HTMLButtonElement;
 const btnOpenDeployPill = document.getElementById('btn-open-deploy-pill') as HTMLButtonElement;
 const headerRepoPillText = document.getElementById('header-repo-pill-text') as HTMLElement;
-const headerRepoDot = document.getElementById('header-repo-dot') as HTMLElement;
 
 const btnAddArtwork = document.getElementById('btn-add-artwork') as HTMLButtonElement;
 const artworkItemsList = document.getElementById('artwork-items-list') as HTMLElement;
@@ -1253,7 +1252,7 @@ async function checkExistingUserRepo() {
     if (existing) {
       repoStatusBadge.textContent = 'Repo Connected';
       repoStatusBadge.classList.add('is-connected');
-      headerRepoDot.classList.add('is-online');
+      btnOpenDeployPill.classList.add('is-connected');
 
       const shouldLoad = await showConfirmDialog({
         title: 'Load existing GitStamp art?',
@@ -1319,12 +1318,12 @@ async function checkExistingUserRepo() {
     } else {
       repoStatusBadge.textContent = 'New Repo';
       repoStatusBadge.classList.remove('is-connected');
-      headerRepoDot.classList.remove('is-online');
+      btnOpenDeployPill.classList.remove('is-connected');
     }
   } catch {
     repoStatusBadge.textContent = 'Public Repo';
     repoStatusBadge.classList.remove('is-connected');
-    headerRepoDot.classList.remove('is-online');
+    btnOpenDeployPill.classList.remove('is-connected');
   }
 }
 
@@ -1359,7 +1358,7 @@ function updateAuthDisplay() {
     btnOpenAuth.style.display = 'inline-flex';
     repoStatusBadge.textContent = 'Public Repo';
     repoStatusBadge.classList.remove('is-connected');
-    headerRepoDot.classList.remove('is-online');
+    btnOpenDeployPill.classList.remove('is-connected');
     appInstallStatus = null;
     updateAppInstallBanner();
     userProfileCalendar = null;
@@ -1825,7 +1824,7 @@ btnUnstamp.addEventListener('click', async () => {
     });
     repoStatusBadge.textContent = 'New Repo';
     repoStatusBadge.classList.remove('is-connected');
-    headerRepoDot.classList.remove('is-online');
+    btnOpenDeployPill.classList.remove('is-connected');
     yearContributionsCache.clear();
     await loadUserContributions(activePreviewYear);
     showToast(`Deleted @${currentUser.login}/${repoName}. Stamped commits removed from your graph.`, 'success', 5500);

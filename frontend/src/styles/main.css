@@ -186,23 +186,15 @@ input:focus-visible {
   color: var(--color-text-main);
 }
 
+.repo-pill-btn.is-connected {
+  border-color: var(--color-accent-border);
+  color: var(--color-text-main);
+}
+
 .repo-pill-text {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.status-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background-color: var(--color-text-subtle);
-  flex-shrink: 0;
-}
-
-.status-dot.is-online {
-  background-color: var(--color-accent-bright);
-  box-shadow: 0 0 8px var(--color-accent-glow);
 }
 
 .toolbar-capsule {
@@ -464,15 +456,6 @@ input:focus-visible {
   }
 }
 
-.hero-eyebrow {
-  font-family: var(--font-mono);
-  font-size: 0.7rem;
-  font-weight: 600;
-  letter-spacing: 0.14em;
-  color: var(--color-accent-bright);
-  text-transform: uppercase;
-}
-
 .hero-headline {
   font-family: var(--font-display);
   font-size: clamp(1.8rem, 3vw, 2.45rem);
@@ -625,15 +608,6 @@ input:focus-visible {
   flex-direction: column;
   gap: 0.6rem;
   max-width: 640px;
-}
-
-.section-eyebrow-mono {
-  font-family: var(--font-mono);
-  font-size: 0.72rem;
-  font-weight: 600;
-  letter-spacing: 0.12em;
-  color: var(--color-accent-bright);
-  text-transform: uppercase;
 }
 
 .editorial-title {
@@ -926,14 +900,6 @@ input:focus-visible {
   border-radius: var(--radius-lg);
   border: 1px solid var(--color-border);
   background-color: #0c1016;
-}
-
-.spec-kicker {
-  font-family: var(--font-mono);
-  font-size: 0.66rem;
-  font-weight: 600;
-  letter-spacing: 0.1em;
-  color: var(--color-accent-bright);
 }
 
 .spec-title {
