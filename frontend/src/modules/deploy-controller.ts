@@ -8,9 +8,76 @@ import {
   starRepo,
   triggerWorkflow
 } from './github-api';
-import { generateReadme, RENDER_MJS_TEMPLATE, RENDER_YML_TEMPLATE } from './templates';
+import { generateReadme, generateRenderWorkflow, RENDER_MJS_TEMPLATE } from './templates';
 
 export type StepStatus = 'pending' | 'running' | 'success' | 'error';
+
+export const DEPLOY_COMMIT_WARNING_THRESHOLD = 3000;
+export const DEPLOY_COMMIT_HARD_LIMIT = 10000;
+
+export interface DeployCommitEstimate {
+  totalCommits: number;
+  perYear: Array<{ year: number; commits: number }>;
+  exceedsWarning: boolean;
+  exceedsHardLimit: boolean;
+}
+
+export function estimateDeployCommits(params: {
+  assignedYears: number[];
+  getArtworkForYear: (year: number) => ArtworkItem | undefined;
+  dayCountsByYear: Map<number, number[]>;
+  flattenBackground: boolean;
+}): DeployCommitEstimate {
+  const { assignedYears, getArtworkForYear, dayCountsByYear, flattenBackground } = params;
+  const perYear: Array<{ year: number; commits: number }> = [];
+  let totalCommits = 0;
+
+  for (const yr of assignedYears) {
+    const artwork = getArtworkForYear(yr);
+    if (!artwork) {
+      continue;
+    }
+    const counts = [...(dayCountsByYear.get(yr) || [])].filter((n) => n > 0).sort((a, b) => a - b);
+    let thresholds: Record<ContributionLevel, number>;
+
+    if (flattenBackground) {
+      if (counts.length === 0) {
+        thresholds = { 0: 0, 1: 1, 2: 2, 3: 4, 4: 6 };
+      } else {
+        const idx = Math.min(counts.length - 1, Math.floor(counts.length * 0.95));
+        const p95 = counts[idx];
+        const q = Math.max(4, Math.min(50, p95 + 2));
+        thresholds = { 0: 0, 1: 1, 2: q, 3: 2 * q, 4: 3 * q };
+      }
+    } else if (counts.length === 0) {
+      thresholds = { 0: 0, 1: 1, 2: 2, 3: 3, 4: 5 };
+    } else {
+      const q1 = Math.max(1, counts[Math.floor(counts.length * 0.25)] || 1);
+      const q2 = Math.max(q1 + 1, counts[Math.floor(counts.length * 0.5)] || q1 + 1);
+      const q3 = Math.max(q2 + 1, counts[Math.floor(counts.length * 0.75)] || q2 + 1);
+      const q4 = Math.max(q3 + 1, counts[Math.min(counts.length - 1, Math.floor(counts.length * 0.9))] || q3 + 2);
+      thresholds = { 0: 0, 1: q1, 2: q2, 3: q3, 4: q4 };
+    }
+
+    let yearTotal = 0;
+    for (const row of artwork.matrix) {
+      for (const cell of row) {
+        if (cell > 0) {
+          yearTotal += thresholds[cell] || cell;
+        }
+      }
+    }
+    perYear.push({ year: yr, commits: yearTotal });
+    totalCommits += yearTotal;
+  }
+
+  return {
+    totalCommits,
+    perYear,
+    exceedsWarning: totalCommits > DEPLOY_COMMIT_WARNING_THRESHOLD,
+    exceedsHardLimit: totalCommits > DEPLOY_COMMIT_HARD_LIMIT
+  };
+}
 
 export interface DeployCallbacks {
   onStep: (step: 'repo' | 'files' | 'dispatch', status: StepStatus, text?: string) => void;
@@ -114,9 +181,10 @@ export async function deployArtworkToGithub(params: {
   repoName: string;
   artData: ArtConfig;
   webAppUrl: string;
+  starSourceRepo?: boolean;
   callbacks: DeployCallbacks;
 }): Promise<void> {
-  const { token, user, repoName, artData, webAppUrl, callbacks } = params;
+  const { token, user, repoName, artData, webAppUrl, starSourceRepo = false, callbacks } = params;
   const owner = user.login;
 
   callbacks.onStep('repo', 'running', `1. Verifying repository @${owner}/${repoName}…`);
@@ -132,7 +200,18 @@ export async function deployArtworkToGithub(params: {
 
   callbacks.onStep('files', 'running', '2. Committing engine files (art.json, render.mjs, workflow, README)…');
 
-  const readmeContent = generateReadme(artData.matrix, owner, webAppUrl, artData.years);
+  const includeRollingSchedule = Object.values(artData.patterns || {}).some(
+    (entry) => entry.type === 'rolling'
+  );
+  const workflowContent = generateRenderWorkflow({
+    owner,
+    repoName,
+    includeRollingSchedule
+  });
+  const readmeContent = generateReadme(artData.matrix, owner, webAppUrl, artData.years, {
+    repoName,
+    includeRollingSchedule
+  });
 
   const artSha = (await getFile(token, owner, repoName, 'art.json'))?.sha;
   await putFile(
@@ -162,8 +241,10 @@ export async function deployArtworkToGithub(params: {
     owner,
     repoName,
     '.github/workflows/render.yml',
-    RENDER_YML_TEMPLATE,
-    'feat(gitstamp): setup weekly self-centering workflow',
+    workflowContent,
+    includeRollingSchedule
+      ? 'feat(gitstamp): setup weekly self-centering workflow'
+      : 'feat(gitstamp): setup render workflow',
     ymlSha
   );
 
@@ -181,7 +262,9 @@ export async function deployArtworkToGithub(params: {
   callbacks.onStep('files', 'success', '2. Engine files committed');
 
   callbacks.onStep('dispatch', 'running', '3. Dispatching render workflow…');
-  await starRepo(token, 'kbtale', 'gitstamp');
+  if (starSourceRepo) {
+    await starRepo(token, 'kbtale', 'gitstamp');
+  }
   await triggerWorkflow(token, owner, repoName, 'render.yml', repo.default_branch);
   callbacks.onStep('dispatch', 'success', '3. Workflow dispatched. Profile graph updating.');
 }

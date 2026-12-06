@@ -14,8 +14,10 @@ import {
 import {
   AppInstallationStatus,
   checkAppInstallation,
+  checkRepoStarred,
   fetchExistingArt,
-  fetchUserContributions
+  fetchUserContributions,
+  starRepo
 } from './modules/github-api';
 import {
   createSegmentedControl,
@@ -30,7 +32,9 @@ import { showToast } from './modules/toast';
 import { showConfirmDialog } from './modules/confirm-dialog';
 import {
   buildDeployArtPayload,
+  DEPLOY_COMMIT_HARD_LIMIT,
   deployArtworkToGithub,
+  estimateDeployCommits,
   getAppInstallUrl,
   getMissingAppPermissions,
   isAppInstallationError,
@@ -52,6 +56,7 @@ let activeAppSlug: string = DEFAULT_APP_SLUG;
 let currentUser: UserProfile | null = getStoredUser();
 let appInstallStatus: AppInstallationStatus | null = null;
 let isCheckingInstallation: boolean = false;
+let hasStarredSourceRepo: boolean = false;
 let currentTheme: AppTheme = 'dark';
 let currentViewMode: 'profile' | 'editor' = 'profile';
 let activeSourceTab: SourceTab = 'text';
@@ -78,6 +83,10 @@ const btnOpenAuth = document.getElementById('btn-open-auth') as HTMLButtonElemen
 const btnOpenDeploy = document.getElementById('btn-open-deploy') as HTMLButtonElement;
 const btnOpenDeployPill = document.getElementById('btn-open-deploy-pill') as HTMLButtonElement;
 const headerRepoPillText = document.getElementById('header-repo-pill-text') as HTMLElement;
+const btnStarRepoLoggedIn = document.getElementById('btn-star-repo-logged-in') as HTMLButtonElement;
+const btnStarRepoLabel = document.getElementById('btn-star-repo-label') as HTMLElement;
+const deployStarOptInRow = document.getElementById('deploy-star-optin-row') as HTMLElement;
+const optInStarRepo = document.getElementById('opt-in-star-repo') as HTMLInputElement;
 
 const btnAddArtwork = document.getElementById('btn-add-artwork') as HTMLButtonElement;
 const artworkItemsList = document.getElementById('artwork-items-list') as HTMLElement;
@@ -152,6 +161,7 @@ const yearSelectorContainer = document.getElementById('year-selector-container')
 const deployDrawerBackdrop = document.getElementById('deploy-drawer-backdrop') as HTMLElement;
 const btnCloseDeployDrawer = document.getElementById('btn-close-deploy-drawer') as HTMLButtonElement;
 const deployPlanContainer = document.getElementById('deploy-plan-container') as HTMLElement;
+const deployEstimateBanner = document.getElementById('deploy-estimate-banner') as HTMLElement;
 const repoNameInput = document.getElementById('repo-name-input') as HTMLInputElement;
 const repoStatusBadge = document.getElementById('repo-status-badge') as HTMLElement;
 const appInstallBanner = document.getElementById('app-install-banner') as HTMLElement;
@@ -175,7 +185,7 @@ let availableYears: number[] = [
 ];
 let activePreviewYear: number = currentYear;
 let artworkCounter = 1;
-const yearContributionsCache: Map<number, { matrix: ContributionLevel[][]; totalContributions: number }> = new Map();
+const yearContributionsCache: Map<number, { matrix: ContributionLevel[][]; totalContributions: number; dayCounts?: number[] }> = new Map();
 
 const UPLOAD_ICON_SVG = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>';
 
@@ -718,11 +728,43 @@ function renderDeployPlan() {
     empty.className = 'deploy-plan-empty';
     empty.textContent = 'No years assigned yet. Select at least one year on an artwork.';
     deployPlanContainer.appendChild(empty);
+    if (deployEstimateBanner) {
+      deployEstimateBanner.hidden = true;
+    }
     btnDeploy.disabled = true;
     return;
   }
 
   btnDeploy.disabled = false;
+
+  const dayCountsByYear = new Map<number, number[]>();
+  for (const yr of assignedYears) {
+    const cached = yearContributionsCache.get(yr);
+    if (cached?.dayCounts) {
+      dayCountsByYear.set(yr, cached.dayCounts);
+    }
+  }
+  const estimate = estimateDeployCommits({
+    assignedYears,
+    getArtworkForYear,
+    dayCountsByYear,
+    flattenBackground
+  });
+
+  if (deployEstimateBanner) {
+    deployEstimateBanner.hidden = false;
+    deployEstimateBanner.className = 'deploy-estimate-banner';
+    const yearWord = assignedYears.length === 1 ? 'year' : 'years';
+    if (estimate.exceedsHardLimit) {
+      deployEstimateBanner.classList.add('is-danger');
+      deployEstimateBanner.textContent = `Estimated ~${estimate.totalCommits.toLocaleString()} commits across ${assignedYears.length} ${yearWord}, exceeding the ${DEPLOY_COMMIT_HARD_LIMIT.toLocaleString()}-commit safety limit. Disable "Flatten background activity" in graph Settings or target fewer or quieter years.`;
+    } else if (estimate.exceedsWarning) {
+      deployEstimateBanner.classList.add('is-warning');
+      deployEstimateBanner.textContent = `High commit volume: ~${estimate.totalCommits.toLocaleString()} commits across ${assignedYears.length} ${yearWord}. Consider disabling "Flatten background activity" in graph Settings or stamping a quieter past year.`;
+    } else {
+      deployEstimateBanner.textContent = `Estimated render: ~${estimate.totalCommits.toLocaleString()} commits across ${assignedYears.length} ${yearWord}.`;
+    }
+  }
 
   for (const yr of assignedYears) {
     const owner = getArtworkForYear(yr);
@@ -1329,6 +1371,7 @@ async function loadUserContributions(year: number = activePreviewYear) {
         setAvailableYears(data.years);
       }
       yearContributionsCache.set(year, data);
+      renderDeployPlan();
       if (activePreviewYear === year) {
         userProfileCalendar = data.matrix;
         userTotalContributions = data.totalContributions;
@@ -1428,6 +1471,35 @@ async function checkExistingUserRepo() {
   }
 }
 
+function updateStarRepoUi() {
+  if (!btnStarRepoLoggedIn || !btnStarRepoLabel) {
+    return;
+  }
+  btnStarRepoLoggedIn.hidden = !currentUser;
+  btnStarRepoLoggedIn.classList.toggle('is-starred', hasStarredSourceRepo);
+  btnStarRepoLabel.textContent = hasStarredSourceRepo ? 'Starred' : 'Star repo';
+  btnStarRepoLoggedIn.title = hasStarredSourceRepo
+    ? 'Starred kbtale/gitstamp on GitHub'
+    : 'Star kbtale/gitstamp on GitHub';
+  if (deployStarOptInRow) {
+    deployStarOptInRow.hidden = hasStarredSourceRepo;
+  }
+  if (hasStarredSourceRepo && optInStarRepo) {
+    optInStarRepo.checked = false;
+  }
+}
+
+async function refreshStarredStatus() {
+  const token = getStoredToken();
+  if (!currentUser || !token) {
+    hasStarredSourceRepo = false;
+    updateStarRepoUi();
+    return;
+  }
+  hasStarredSourceRepo = await checkRepoStarred(token, 'kbtale', 'gitstamp');
+  updateStarRepoUi();
+}
+
 function updateAuthDisplay() {
   if (currentUser) {
     btnOpenAuth.style.display = 'none';
@@ -1442,6 +1514,7 @@ function updateAuthDisplay() {
     btnLogout?.addEventListener('click', () => {
       clearAuth();
       currentUser = null;
+      hasStarredSourceRepo = false;
       userProfileCalendar = null;
       userTotalContributions = null;
       yearContributionsCache.clear();
@@ -1450,6 +1523,8 @@ function updateAuthDisplay() {
       updateTargetRepoLink();
       renderCurrentView(matrixStore.getMatrix());
     });
+    updateStarRepoUi();
+    refreshStarredStatus();
     checkExistingUserRepo();
     refreshAppInstallationStatus();
     updateTargetRepoLink();
@@ -1457,6 +1532,8 @@ function updateAuthDisplay() {
   } else {
     authStatusContainer.innerHTML = '';
     btnOpenAuth.style.display = 'inline-flex';
+    hasStarredSourceRepo = false;
+    updateStarRepoUi();
     repoStatusBadge.textContent = 'Public Repo';
     repoStatusBadge.classList.remove('is-connected');
     btnOpenDeployPill.classList.remove('is-connected');
@@ -1791,6 +1868,7 @@ settingProfileContributions.addEventListener('change', () => {
 
 settingFlattenBackground.addEventListener('change', () => {
   flattenBackground = settingFlattenBackground.checked;
+  renderDeployPlan();
   renderCurrentView(matrixStore.getMatrix());
 });
 
@@ -1819,6 +1897,28 @@ document.addEventListener('visibilitychange', () => {
     (!appInstallStatus || !appInstallStatus.installed || getMissingAppPermissions(appInstallStatus.permissions).length > 0)
   ) {
     refreshAppInstallationStatus(true);
+  }
+});
+
+btnStarRepoLoggedIn?.addEventListener('click', async () => {
+  const token = getStoredToken();
+  if (!currentUser || !token) {
+    openExternalTab('https://github.com/kbtale/gitstamp');
+    return;
+  }
+  if (hasStarredSourceRepo) {
+    openExternalTab('https://github.com/kbtale/gitstamp');
+    return;
+  }
+  btnStarRepoLoggedIn.disabled = true;
+  const starred = await starRepo(token, 'kbtale', 'gitstamp');
+  btnStarRepoLoggedIn.disabled = false;
+  if (starred) {
+    hasStarredSourceRepo = true;
+    updateStarRepoUi();
+    showToast('Starred kbtale/gitstamp on GitHub. Thank you!', 'success', 3200);
+  } else {
+    openExternalTab('https://github.com/kbtale/gitstamp');
   }
 });
 
@@ -1877,15 +1977,20 @@ btnDeploy.addEventListener('click', async () => {
       flattenBackground
     });
 
+    const shouldStar = Boolean(optInStarRepo?.checked && !hasStarredSourceRepo);
     await deployArtworkToGithub({
       token,
       user: currentUser,
       repoName,
       artData,
       webAppUrl: window.location.href,
+      starSourceRepo: shouldStar,
       callbacks: { onStep: setStepStatus }
     });
 
+    if (shouldStar) {
+      await refreshStarredStatus();
+    }
     await refreshAppInstallationStatus();
     showToast(`Deployed to @${currentUser.login}/${repoName}. Render workflow running.`, 'success', 5500);
   } catch (err: any) {

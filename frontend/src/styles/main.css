@@ -2424,6 +2424,63 @@ kbd {
   width: 100%;
 }
 
+.star-repo-btn {
+  gap: 0.35rem;
+}
+
+.star-repo-btn[hidden] {
+  display: none;
+}
+
+.star-repo-btn.is-starred {
+  border-color: var(--color-accent-border);
+  background-color: var(--color-accent-soft);
+  color: var(--color-accent-bright);
+}
+
+.star-repo-btn.is-starred svg {
+  fill: currentColor;
+}
+
+.deploy-optin-row {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.65rem 0.78rem;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-border);
+  background-color: rgba(255, 255, 255, 0.025);
+  color: var(--color-text-muted);
+  font-size: 0.8rem;
+  line-height: 1.4;
+  cursor: pointer;
+  transition: border-color var(--duration-fast) var(--ease-out), background-color var(--duration-fast) var(--ease-out), color var(--duration-fast) var(--ease-out);
+}
+
+.deploy-optin-row[hidden] {
+  display: none;
+}
+
+.deploy-optin-row:hover {
+  border-color: var(--color-border-strong);
+  background-color: rgba(255, 255, 255, 0.045);
+  color: var(--color-text-main);
+}
+
+.deploy-optin-row input[type="checkbox"] {
+  accent-color: var(--color-accent-bright);
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+  cursor: pointer;
+}
+
+.deploy-optin-copy code {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  color: var(--color-text-main);
+}
+
 .app-install-banner {
   display: flex;
   flex-direction: column;
@@ -2544,6 +2601,33 @@ kbd {
   padding: 0.5rem 0.75rem;
   border: 1px dashed rgba(229, 72, 77, 0.4);
   border-radius: var(--radius-md);
+}
+
+.deploy-estimate-banner {
+  padding: 0.55rem 0.72rem;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-border);
+  background-color: rgba(255, 255, 255, 0.025);
+  color: var(--color-text-muted);
+  font-size: 0.75rem;
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+}
+
+.deploy-estimate-banner[hidden] {
+  display: none;
+}
+
+.deploy-estimate-banner.is-warning {
+  border-color: rgba(210, 153, 34, 0.42);
+  background-color: rgba(210, 153, 34, 0.1);
+  color: #e3b341;
+}
+
+.deploy-estimate-banner.is-danger {
+  border-color: rgba(229, 72, 77, 0.48);
+  background-color: rgba(229, 72, 77, 0.12);
+  color: #ff7b72;
 }
 
 .deploy-steps {
@@ -2915,6 +2999,7 @@ kbd {
 
   .header-sep,
   .repo-pill-btn,
+  .star-repo-btn,
   .repo-btn-label {
     display: none;
   }

@@ -235,6 +235,25 @@ export async function fetchExistingArt(
   }
 }
 
+export async function checkRepoStarred(
+  token: string,
+  owner: string,
+  repo: string
+): Promise<boolean> {
+  try {
+    const res = await fetch(`https://api.github.com/user/starred/${owner}/${repo}`, {
+      headers: {
+        Authorization: `Bearer ${token}`,
+        Accept: 'application/vnd.github+json',
+        'X-GitHub-Api-Version': '2022-11-28'
+      }
+    });
+    return res.status === 204;
+  } catch {
+    return false;
+  }
+}
+
 export async function starRepo(
   token: string,
   owner: string,
@@ -353,6 +372,7 @@ export async function fetchUserContributions(
 
     const targetWeeks = isPastYear ? calendar.weeks : calendar.weeks.slice(-53);
     const matrix: ContributionLevel[][] = [];
+    const dayCounts: number[] = [];
 
     for (let c = 0; c < 53; c++) {
       matrix[c] = [0, 0, 0, 0, 0, 0, 0];
@@ -364,6 +384,9 @@ export async function fetchUserContributions(
           if (dayOfWeek >= 0 && dayOfWeek < 7) {
             matrix[c][dayOfWeek] = levelMap[day.contributionLevel] || 0;
           }
+          if (typeof day.contributionCount === 'number' && day.contributionCount > 0) {
+            dayCounts.push(day.contributionCount);
+          }
         }
       }
     }
@@ -371,7 +394,8 @@ export async function fetchUserContributions(
     return {
       totalContributions: calendar.totalContributions || 0,
       matrix,
-      years
+      years,
+      dayCounts
     };
   } catch {
     return null;
