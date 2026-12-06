@@ -8,12 +8,19 @@ describe('generateReadme', () => {
   );
 
   it('sells GitStamp with CTA, AI agent prompt, and detailed How It Works without Artwork Preview', () => {
-    const md = generateReadme(sampleMatrix, 'kbtale', 'https://gitstamp.vercel.app/?foo=bar', [2026, 2025]);
+    const md = generateReadme(sampleMatrix, 'kbtale', 'https://gitstamp.vercel.app/?foo=bar', [2026, 2025], {
+      repoName: 'my-art-repo',
+      includeRollingSchedule: true
+    });
 
     expect(md).not.toContain('Artwork Preview');
     expect(md).not.toContain('🟩');
     expect(md).not.toContain('⬜');
     expect(md).not.toContain('\u2014');
+    expect(md).toContain('# my-art-repo:');
+    expect(md).toContain('7 x 20');
+    expect(md).toContain('140 active cells');
+    expect(md).toContain('300+ starter presets');
     expect(md).toContain('@kbtale');
     expect(md).toContain('2026, 2025');
     expect(md).toContain('https://gitstamp.vercel.app');

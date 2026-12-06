@@ -32,7 +32,9 @@ import { showToast } from './modules/toast';
 import { showConfirmDialog } from './modules/confirm-dialog';
 import {
   buildDeployArtPayload,
+  DEPLOY_COMMIT_HARD_LIMIT,
   deployArtworkToGithub,
+  estimateDeployCommits,
   getAppInstallUrl,
   getMissingAppPermissions,
   isAppInstallationError,
@@ -159,6 +161,7 @@ const yearSelectorContainer = document.getElementById('year-selector-container')
 const deployDrawerBackdrop = document.getElementById('deploy-drawer-backdrop') as HTMLElement;
 const btnCloseDeployDrawer = document.getElementById('btn-close-deploy-drawer') as HTMLButtonElement;
 const deployPlanContainer = document.getElementById('deploy-plan-container') as HTMLElement;
+const deployEstimateBanner = document.getElementById('deploy-estimate-banner') as HTMLElement;
 const repoNameInput = document.getElementById('repo-name-input') as HTMLInputElement;
 const repoStatusBadge = document.getElementById('repo-status-badge') as HTMLElement;
 const appInstallBanner = document.getElementById('app-install-banner') as HTMLElement;
@@ -182,7 +185,7 @@ let availableYears: number[] = [
 ];
 let activePreviewYear: number = currentYear;
 let artworkCounter = 1;
-const yearContributionsCache: Map<number, { matrix: ContributionLevel[][]; totalContributions: number }> = new Map();
+const yearContributionsCache: Map<number, { matrix: ContributionLevel[][]; totalContributions: number; dayCounts?: number[] }> = new Map();
 
 const UPLOAD_ICON_SVG = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>';
 
@@ -725,11 +728,43 @@ function renderDeployPlan() {
     empty.className = 'deploy-plan-empty';
     empty.textContent = 'No years assigned yet. Select at least one year on an artwork.';
     deployPlanContainer.appendChild(empty);
+    if (deployEstimateBanner) {
+      deployEstimateBanner.hidden = true;
+    }
     btnDeploy.disabled = true;
     return;
   }
 
   btnDeploy.disabled = false;
+
+  const dayCountsByYear = new Map<number, number[]>();
+  for (const yr of assignedYears) {
+    const cached = yearContributionsCache.get(yr);
+    if (cached?.dayCounts) {
+      dayCountsByYear.set(yr, cached.dayCounts);
+    }
+  }
+  const estimate = estimateDeployCommits({
+    assignedYears,
+    getArtworkForYear,
+    dayCountsByYear,
+    flattenBackground
+  });
+
+  if (deployEstimateBanner) {
+    deployEstimateBanner.hidden = false;
+    deployEstimateBanner.className = 'deploy-estimate-banner';
+    const yearWord = assignedYears.length === 1 ? 'year' : 'years';
+    if (estimate.exceedsHardLimit) {
+      deployEstimateBanner.classList.add('is-danger');
+      deployEstimateBanner.textContent = `Estimated ~${estimate.totalCommits.toLocaleString()} commits across ${assignedYears.length} ${yearWord}, exceeding the ${DEPLOY_COMMIT_HARD_LIMIT.toLocaleString()}-commit safety limit. Disable "Flatten background activity" in graph Settings or target fewer or quieter years.`;
+    } else if (estimate.exceedsWarning) {
+      deployEstimateBanner.classList.add('is-warning');
+      deployEstimateBanner.textContent = `High commit volume: ~${estimate.totalCommits.toLocaleString()} commits across ${assignedYears.length} ${yearWord}. Consider disabling "Flatten background activity" in graph Settings or stamping a quieter past year.`;
+    } else {
+      deployEstimateBanner.textContent = `Estimated render: ~${estimate.totalCommits.toLocaleString()} commits across ${assignedYears.length} ${yearWord}.`;
+    }
+  }
 
   for (const yr of assignedYears) {
     const owner = getArtworkForYear(yr);
@@ -1336,6 +1371,7 @@ async function loadUserContributions(year: number = activePreviewYear) {
         setAvailableYears(data.years);
       }
       yearContributionsCache.set(year, data);
+      renderDeployPlan();
       if (activePreviewYear === year) {
         userProfileCalendar = data.matrix;
         userTotalContributions = data.totalContributions;
@@ -1832,6 +1868,7 @@ settingProfileContributions.addEventListener('change', () => {
 
 settingFlattenBackground.addEventListener('change', () => {
   flattenBackground = settingFlattenBackground.checked;
+  renderDeployPlan();
   renderCurrentView(matrixStore.getMatrix());
 });
 

@@ -372,6 +372,7 @@ export async function fetchUserContributions(
 
     const targetWeeks = isPastYear ? calendar.weeks : calendar.weeks.slice(-53);
     const matrix: ContributionLevel[][] = [];
+    const dayCounts: number[] = [];
 
     for (let c = 0; c < 53; c++) {
       matrix[c] = [0, 0, 0, 0, 0, 0, 0];
@@ -383,6 +384,9 @@ export async function fetchUserContributions(
           if (dayOfWeek >= 0 && dayOfWeek < 7) {
             matrix[c][dayOfWeek] = levelMap[day.contributionLevel] || 0;
           }
+          if (typeof day.contributionCount === 'number' && day.contributionCount > 0) {
+            dayCounts.push(day.contributionCount);
+          }
         }
       }
     }
@@ -390,7 +394,8 @@ export async function fetchUserContributions(
     return {
       totalContributions: calendar.totalContributions || 0,
       matrix,
-      years
+      years,
+      dayCounts
     };
   } catch {
     return null;

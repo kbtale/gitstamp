@@ -51,6 +51,7 @@ export interface UserContributionData {
   totalContributions: number;
   matrix: ContributionLevel[][];
   years?: number[];
+  dayCounts?: number[];
 }
 
 export interface ArtworkItem {

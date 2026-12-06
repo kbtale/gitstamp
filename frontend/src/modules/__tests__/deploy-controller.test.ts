@@ -2,7 +2,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   buildDeployArtPayload,
   buildUnstampArtPayload,
+  DEPLOY_COMMIT_HARD_LIMIT,
+  DEPLOY_COMMIT_WARNING_THRESHOLD,
   deployArtworkToGithub,
+  estimateDeployCommits,
   getAppInstallUrl,
   getMissingAppPermissions,
   isAppInstallationError,
@@ -255,5 +258,55 @@ describe('deploy-controller payload builders', () => {
     const rollingYmlDecoded = atob(JSON.parse(String(rollingYmlPut![1].body)).content);
     expect(rollingYmlDecoded).toContain('schedule:');
     expect(rollingYmlDecoded).toMatch(/cron: '\d{1,2} \d{1,2} \* \* 0'/);
+  });
+
+  it('estimates commit volume and flags warning and hard-limit thresholds accurately', () => {
+    const denseMatrix: ContributionLevel[][] = Array.from({ length: 7 }, () =>
+      new Array<ContributionLevel>(20).fill(4)
+    );
+    const art: ArtworkItem = {
+      id: 'art-dense',
+      name: 'Dense',
+      image: null,
+      imageThumbUrl: null,
+      imageFilename: null,
+      imageDims: null,
+      mode: 'bicolor',
+      threshold: 128,
+      isUserManualThreshold: false,
+      invert: false,
+      width: 20,
+      matrix: denseMatrix,
+      years: new Set([2026])
+    };
+
+    const quietEstimate = estimateDeployCommits({
+      assignedYears: [2026],
+      getArtworkForYear: () => art,
+      dayCountsByYear: new Map(),
+      flattenBackground: true
+    });
+    expect(quietEstimate.totalCommits).toBe(140 * 6);
+    expect(quietEstimate.exceedsWarning).toBe(false);
+    expect(quietEstimate.exceedsHardLimit).toBe(false);
+
+    const busyEstimate = estimateDeployCommits({
+      assignedYears: [2026],
+      getArtworkForYear: () => art,
+      dayCountsByYear: new Map([[2026, [2, 5, 10, 12]]]),
+      flattenBackground: true
+    });
+    expect(busyEstimate.totalCommits).toBeGreaterThan(DEPLOY_COMMIT_WARNING_THRESHOLD);
+    expect(busyEstimate.exceedsWarning).toBe(true);
+    expect(busyEstimate.exceedsHardLimit).toBe(false);
+
+    const extremeEstimate = estimateDeployCommits({
+      assignedYears: [2026],
+      getArtworkForYear: () => art,
+      dayCountsByYear: new Map([[2026, [10, 20, 40, 60]]]),
+      flattenBackground: true
+    });
+    expect(extremeEstimate.totalCommits).toBeGreaterThan(DEPLOY_COMMIT_HARD_LIMIT);
+    expect(extremeEstimate.exceedsHardLimit).toBe(true);
   });
 });
