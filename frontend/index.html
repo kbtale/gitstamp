@@ -249,11 +249,11 @@
               <div class="text-studio-row">
                 <div class="text-input-field">
                   <label class="sr-only" for="pixel-text-input">Live Pixel Text</label>
-                  <input type="text" id="pixel-text-input" class="text-input text-input-mono" maxlength="16" value="GITSTAMP" placeholder="Type any word or handle…" autocomplete="off" spellcheck="false" />
+                  <input type="text" id="pixel-text-input" class="text-input text-input-mono" maxlength="16" value="" placeholder="Type any word or handle…" autocomplete="off" spellcheck="false" />
                 </div>
                 <div id="text-spacing-container" aria-label="Letter spacing"></div>
                 <div class="quick-words-row" id="quick-words-row" role="group" aria-label="Quick words">
-                  <button type="button" class="word-pill is-selected" data-word="GITSTAMP">GITSTAMP</button>
+                  <button type="button" class="word-pill" data-word="GITSTAMP">GITSTAMP</button>
                   <button type="button" class="word-pill" data-word="HELLO">HELLO</button>
                   <button type="button" class="word-pill" data-word="HI 2027">HI 2027</button>
                   <button type="button" class="word-pill" data-word="HIRE ME">HIRE ME</button>
@@ -317,28 +317,27 @@
             </div>
           </div>
 
-          <div class="artworks-tray" aria-label="Artworks and year assignments">
-            <div class="artworks-tray-head">
-              <div class="artworks-tray-meta">
-                <span class="artworks-tray-title">Artworks &amp; Years</span>
-                <span class="artworks-tray-count" id="artworks-tray-count">1</span>
-                <span class="artworks-tray-hint">Click a card to select or unselect, or toggle years below each design</span>
+          <div class="years-tray" aria-label="Profile years">
+            <div class="years-tray-head">
+              <div class="years-tray-meta">
+                <span class="years-tray-title">Your Years</span>
+                <span class="years-tray-count" id="artworks-tray-count">0 stamped</span>
+                <span class="years-tray-hint" id="years-tray-hint">Pick a year, then type text, choose a preset, or drop an image above</span>
               </div>
-              <div class="artworks-tray-actions">
-                <button type="button" class="btn btn-ghost btn-sm" id="btn-deselect-artwork" title="Unselect active artwork">
+              <div class="years-tray-actions">
+                <div class="copy-year-wrapper" id="copy-year-wrapper" hidden>
+                  <button type="button" class="btn btn-surface btn-sm" id="btn-copy-year" aria-haspopup="true" aria-expanded="false" title="Copy this design to another year">
+                    Copy to…
+                  </button>
+                  <div class="copy-year-popover" id="copy-year-popover" hidden></div>
+                </div>
+                <button type="button" class="btn btn-ghost btn-sm" id="btn-deselect-artwork" title="Unselect active year" hidden>
                   Unselect
-                </button>
-                <button type="button" class="btn btn-surface btn-sm btn-add-artwork-inline" id="btn-add-artwork" title="Add another artwork design for another year">
-                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <path d="M12 5v14"></path>
-                    <path d="M5 12h14"></path>
-                  </svg>
-                  <span>Add Artwork</span>
                 </button>
               </div>
             </div>
-            <div class="layers-dock-row">
-              <div class="artwork-items-list" id="artwork-items-list"></div>
+            <div class="year-slots-scroll">
+              <div class="year-slots-grid" id="artwork-items-list" role="list" aria-label="Profile year slots"></div>
             </div>
           </div>
         </section>

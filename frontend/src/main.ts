@@ -91,10 +91,13 @@ const btnStarRepoLabel = document.getElementById('btn-star-repo-label') as HTMLE
 const deployStarOptInRow = document.getElementById('deploy-star-optin-row') as HTMLElement;
 const optInStarRepo = document.getElementById('opt-in-star-repo') as HTMLInputElement;
 
-const btnAddArtwork = document.getElementById('btn-add-artwork') as HTMLButtonElement;
 const btnDeselectArtwork = document.getElementById('btn-deselect-artwork') as HTMLButtonElement;
 const artworkItemsList = document.getElementById('artwork-items-list') as HTMLElement;
 const artworksTrayCount = document.getElementById('artworks-tray-count') as HTMLElement;
+const yearsTrayHint = document.getElementById('years-tray-hint') as HTMLElement;
+const copyYearWrapper = document.getElementById('copy-year-wrapper') as HTMLElement;
+const btnCopyYear = document.getElementById('btn-copy-year') as HTMLButtonElement;
+const copyYearPopover = document.getElementById('copy-year-popover') as HTMLElement;
 const fileInput = document.getElementById('file-input') as HTMLInputElement;
 const imageDropzone = document.getElementById('image-dropzone') as HTMLButtonElement;
 const dropzoneTitle = document.getElementById('dropzone-title') as HTMLElement;
@@ -191,7 +194,7 @@ let activePreviewYear: number = currentYear;
 let artworkCounter = 1;
 const yearContributionsCache: Map<number, { matrix: ContributionLevel[][]; totalContributions: number; dayCounts?: number[] }> = new Map();
 
-const UPLOAD_ICON_SVG = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>';
+const PLUS_ICON_SVG = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14"></path><path d="M5 12h14"></path></svg>';
 const CLOSE_ICON_SVG = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"></path><path d="m6 6 12 12"></path></svg>';
 
 function createEmptyMatrix(width: number = 24): ContributionLevel[][] {
@@ -262,21 +265,18 @@ function getActiveArtwork(): ArtworkItem | null {
   return artworkItems.find((item) => item.id === activeArtworkId) || null;
 }
 
-function ensureActiveArtwork(): ArtworkItem {
+function ensureActiveArtwork(targetYear: number = activePreviewYear): ArtworkItem {
   showWelcomeDemo = false;
   const existing = getActiveArtwork();
-  if (existing) {
+  if (existing && existing.years.has(targetYear)) {
     return existing;
   }
-  const ownerForYear = getArtworkForYear(activePreviewYear);
+  const ownerForYear = getArtworkForYear(targetYear);
   if (ownerForYear) {
     activeArtworkId = ownerForYear.id;
     return ownerForYear;
   }
-  const unassignedYear = !getArtworkForYear(activePreviewYear)
-    ? activePreviewYear
-    : availableYears.find((yr) => !getArtworkForYear(yr));
-  const created = createArtworkItem(unassignedYear !== undefined ? [unassignedYear] : []);
+  const created = createArtworkItem([targetYear], `${targetYear} Art`);
   artworkItems.push(created);
   activeArtworkId = created.id;
   return created;
@@ -638,55 +638,169 @@ function triggerUploadForArtwork(id: string) {
   fileInput.click();
 }
 
-function clearArtworkImage(id: string) {
-  const item = artworkItems.find((a) => a.id === id);
-  if (!item) {
+function closeCopyYearPopover() {
+  if (copyYearPopover) {
+    copyYearPopover.hidden = true;
+  }
+  btnCopyYear?.setAttribute('aria-expanded', 'false');
+}
+
+function copyActiveDesignToYear(targetYear: number) {
+  const source = getActiveArtwork();
+  if (!source) {
     return;
   }
-  if (item.imageThumbUrl) {
-    URL.revokeObjectURL(item.imageThumbUrl);
+  source.matrix = matrixStore.getMatrix();
+  source.width = source.matrix[0]?.length || source.width;
+
+  const existingTarget = getArtworkForYear(targetYear);
+  if (existingTarget) {
+    const idx = artworkItems.indexOf(existingTarget);
+    if (idx !== -1) {
+      if (existingTarget.imageThumbUrl && existingTarget.imageThumbUrl !== source.imageThumbUrl) {
+        URL.revokeObjectURL(existingTarget.imageThumbUrl);
+      }
+      artworkItems.splice(idx, 1);
+    }
   }
-  item.image = null;
-  item.imageThumbUrl = null;
-  item.imageFilename = null;
-  item.imageDims = `7 × ${item.width} cols`;
-  item.name = `Artwork ${artworkItems.indexOf(item) + 1}`;
-  item.matrix = createEmptyMatrix(item.width);
-  if (item.id === activeArtworkId) {
-    isSyncingMatrix = true;
-    matrixStore.setMatrix(item.matrix, item.name);
-    isSyncingMatrix = false;
-  }
-  syncSidebarToActiveArtwork();
+
+  const clone = createArtworkItem([targetYear], source.name, source.matrix);
+  clone.mode = source.mode;
+  clone.threshold = source.threshold;
+  clone.isUserManualThreshold = source.isUserManualThreshold;
+  clone.invert = source.invert;
+  clone.imageDims = source.imageDims;
+  artworkItems.push(clone);
+  hasUserEditedStudio = true;
+  closeCopyYearPopover();
   renderArtworkItemsList();
   renderYearSelector();
   renderDeployPlan();
+  showToast(`Copied ${source.name} to ${targetYear}`, 'success', 2600);
+}
+
+function renderCopyYearPopover() {
+  if (!copyYearPopover) {
+    return;
+  }
+  const activeItem = getActiveArtwork();
+  if (!activeItem) {
+    closeCopyYearPopover();
+    return;
+  }
+  copyYearPopover.innerHTML = '';
+
+  const label = document.createElement('div');
+  label.className = 'copy-year-popover-label';
+  label.textContent = `Copy "${activeItem.name}" to:`;
+  copyYearPopover.appendChild(label);
+
+  const options = document.createElement('div');
+  options.className = 'copy-year-options';
+  for (const yr of availableYears) {
+    if (activeItem.years.has(yr)) {
+      continue;
+    }
+    const existing = getArtworkForYear(yr);
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'copy-year-option-btn';
+    btn.textContent = existing ? `${yr} · replace` : String(yr);
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      copyActiveDesignToYear(yr);
+    });
+    options.appendChild(btn);
+  }
+  copyYearPopover.appendChild(options);
+}
+
+async function selectYearSlot(year: number, toggleUnselectIfActive: boolean = true) {
+  closeCopyYearPopover();
+  const owner = getArtworkForYear(year);
+
+  if (toggleUnselectIfActive && year === activePreviewYear && owner && owner.id === activeArtworkId) {
+    deselectArtworkItem();
+    return;
+  }
+
+  const prev = getActiveArtwork();
+  if (prev) {
+    prev.matrix = matrixStore.getMatrix();
+    prev.width = prev.matrix[0]?.length || prev.width;
+  }
+
+  activePreviewYear = year;
+
+  if (owner) {
+    await selectArtworkItem(owner.id, false);
+    return;
+  }
+
+  activeArtworkId = null;
+  activePresetId = null;
+  pixelTextInput.value = '';
+
+  isSyncingMatrix = true;
+  matrixStore.reset(createEmptyMatrix(24), 'None selected');
+  isSyncingMatrix = false;
+
+  syncSidebarToActiveArtwork();
+  syncSourceControlsToActiveArtwork();
+  renderArtworkItemsList();
+  renderYearSelector();
+  renderDeployPlan();
+  await loadUserContributions(activePreviewYear);
   renderCurrentView(matrixStore.getMatrix());
 }
 
 function renderArtworkItemsList() {
+  const activeItem = getActiveArtwork();
+  const stampedCount = availableYears.filter((yr) => Boolean(getArtworkForYear(yr))).length;
+
   if (artworksTrayCount) {
-    artworksTrayCount.textContent = String(artworkItems.length);
+    artworksTrayCount.textContent = `${stampedCount} stamped`;
+    artworksTrayCount.classList.toggle('is-empty', stampedCount === 0);
+  }
+  if (yearsTrayHint) {
+    if (activeItem) {
+      const yr = Array.from(activeItem.years)[0] ?? activePreviewYear;
+      yearsTrayHint.textContent = `Editing ${yr} · Click another year to stamp a different design`;
+    } else if (stampedCount === 0) {
+      yearsTrayHint.textContent = `Target ${activePreviewYear} · Type text, pick a preset, or drop an image above`;
+    } else {
+      yearsTrayHint.textContent = `Target ${activePreviewYear} · Click any year to edit, or create a design above`;
+    }
   }
   if (btnDeselectArtwork) {
-    btnDeselectArtwork.hidden = !getActiveArtwork();
+    btnDeselectArtwork.hidden = !activeItem;
+  }
+  if (copyYearWrapper) {
+    const canCopy = Boolean(activeItem && hasArtworkContent(activeItem) && availableYears.length > 1);
+    copyYearWrapper.hidden = !canCopy;
+    if (!canCopy) {
+      closeCopyYearPopover();
+    }
   }
   if (!artworkItemsList) {
     return;
   }
   artworkItemsList.innerHTML = '';
 
-  if (artworkItems.length === 0) {
-    const empty = document.createElement('div');
-    empty.className = 'artworks-empty-state';
-    empty.textContent = 'No artwork queued yet. Type text, pick a preset, drop an image, or click + Add Artwork.';
-    artworkItemsList.appendChild(empty);
-    return;
-  }
+  for (const yr of availableYears) {
+    const owner = getArtworkForYear(yr);
+    const isActive = Boolean(owner && owner.id === activeArtworkId);
+    const isStamped = Boolean(owner);
+    const isTarget = !owner && yr === activePreviewYear;
 
-  for (const item of artworkItems) {
     const card = document.createElement('div');
-    card.className = `artwork-item-card ${item.id === activeArtworkId ? 'active' : ''}`.trim();
+    card.className = `year-slot-card ${isActive ? 'is-active' : ''} ${isStamped ? 'is-stamped' : ''} ${isTarget ? 'is-target' : ''}`.trim();
+    card.setAttribute('role', 'listitem');
+    card.setAttribute('tabindex', '0');
+    card.dataset.year = String(yr);
+    card.title = owner
+      ? (isActive ? `${yr}: ${owner.name} (click to unselect)` : `${yr}: ${owner.name} (click to edit)`)
+      : `${yr}: empty (click to target ${yr}, or drop an image here)`;
 
     card.addEventListener('dragover', (e) => {
       e.preventDefault();
@@ -700,120 +814,106 @@ function renderArtworkItemsList() {
       card.classList.remove('dragover');
       const file = e.dataTransfer?.files[0];
       if (file) {
-        handleFileUpload(file, item.id);
+        activePreviewYear = yr;
+        const target = ensureActiveArtwork(yr);
+        handleFileUpload(file, target.id);
       }
     });
 
     const topRow = document.createElement('div');
-    topRow.className = 'artwork-card-top';
+    topRow.className = 'year-slot-top';
 
-    const thumbBtn = document.createElement('button');
-    thumbBtn.type = 'button';
-    thumbBtn.className = `artwork-item-thumb ${item.imageThumbUrl ? '' : 'empty'}`.trim();
-    thumbBtn.setAttribute('aria-label', item.image ? `Replace image for ${item.name}` : `Upload image for ${item.name}`);
-    thumbBtn.title = item.image ? `Replace image for ${item.name}` : `Upload image for ${item.name}`;
-    if (item.imageThumbUrl) {
-      const img = document.createElement('img');
-      img.src = item.imageThumbUrl;
-      img.alt = item.name;
-      img.width = 34;
-      img.height = 34;
-      thumbBtn.appendChild(img);
-    } else {
-      thumbBtn.innerHTML = UPLOAD_ICON_SVG;
+    const heading = document.createElement('div');
+    heading.className = 'year-slot-heading';
+
+    const dot = document.createElement('span');
+    dot.className = 'year-slot-dot';
+    dot.setAttribute('aria-hidden', 'true');
+
+    const yearLabel = document.createElement('span');
+    yearLabel.className = 'year-slot-year';
+    yearLabel.textContent = String(yr);
+
+    heading.appendChild(dot);
+    heading.appendChild(yearLabel);
+
+    if (yr === currentYear) {
+      const tag = document.createElement('span');
+      tag.className = 'year-slot-tag';
+      tag.textContent = 'Rolling';
+      heading.appendChild(tag);
     }
-    thumbBtn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      triggerUploadForArtwork(item.id);
-    });
 
-    const info = document.createElement('div');
-    info.className = 'artwork-item-info';
+    topRow.appendChild(heading);
 
-    const nameEl = document.createElement('div');
-    nameEl.className = `artwork-item-name ${item.image || hasArtworkContent(item) ? '' : 'is-prompt'}`.trim();
-    nameEl.textContent = item.image || hasArtworkContent(item) ? item.name : 'Click or drop image';
-
-    const subEl = document.createElement('div');
-    subEl.className = 'artwork-item-sub';
-    subEl.textContent = item.imageDims || `7 × ${item.width} cols`;
-
-    info.appendChild(nameEl);
-    info.appendChild(subEl);
-
-    const actions = document.createElement('div');
-    actions.className = 'artwork-card-actions';
-
-    const deleteBtn = document.createElement('button');
-    deleteBtn.type = 'button';
-    deleteBtn.className = 'btn-artwork-action danger';
-    deleteBtn.setAttribute('aria-label', `Remove ${item.name}`);
-    deleteBtn.title = `Remove ${item.name}`;
-    deleteBtn.innerHTML = CLOSE_ICON_SVG;
-    deleteBtn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      deleteArtworkItem(item.id);
-    });
-    actions.appendChild(deleteBtn);
-
-    topRow.appendChild(thumbBtn);
-    topRow.appendChild(info);
-    topRow.appendChild(actions);
-
-    const yearsRow = document.createElement('div');
-    yearsRow.className = 'artwork-card-years';
-
-    for (const yr of availableYears) {
-      const owner = getArtworkForYear(yr);
-      const isOwnedByThis = item.years.has(yr);
-      const isOwnedElsewhere = Boolean(owner && owner.id !== item.id);
-
-      const pill = document.createElement('button');
-      pill.type = 'button';
-      pill.className = `artwork-year-pill ${isOwnedByThis ? 'selected' : ''} ${isOwnedElsewhere ? 'assigned-elsewhere' : ''}`.trim();
-      pill.textContent = String(yr);
-      pill.title = isOwnedElsewhere && owner
-        ? `Assigned to ${owner.name}. Click to move ${yr} here`
-        : (yr === currentYear ? `${yr} (Rolling year)` : `${yr} calendar year`);
-
-      pill.addEventListener('click', async (e) => {
+    if (owner) {
+      const deleteBtn = document.createElement('button');
+      deleteBtn.type = 'button';
+      deleteBtn.className = 'btn-artwork-action danger';
+      deleteBtn.setAttribute('aria-label', `Remove ${yr} design (${owner.name})`);
+      deleteBtn.title = `Remove ${yr} design`;
+      deleteBtn.innerHTML = CLOSE_ICON_SVG;
+      deleteBtn.addEventListener('click', (e) => {
         e.stopPropagation();
-        if (isOwnedByThis) {
-          item.years.delete(yr);
-          renderArtworkItemsList();
-          renderYearSelector();
-          renderDeployPlan();
-          renderCurrentView(matrixStore.getMatrix());
-        } else {
-          for (const other of artworkItems) {
-            if (other.id !== item.id) {
-              other.years.delete(yr);
-            }
-          }
-          item.years.add(yr);
-          activePreviewYear = yr;
-          if (item.id !== activeArtworkId) {
-            await selectArtworkItem(item.id, false);
-          } else {
-            renderArtworkItemsList();
-            renderYearSelector();
-            renderDeployPlan();
-            await loadUserContributions(activePreviewYear);
-            renderCurrentView(matrixStore.getMatrix());
-          }
-        }
+        deleteArtworkItem(owner.id);
       });
+      topRow.appendChild(deleteBtn);
+    } else {
+      const plus = document.createElement('span');
+      plus.className = 'year-slot-plus';
+      plus.setAttribute('aria-hidden', 'true');
+      plus.innerHTML = PLUS_ICON_SVG;
+      topRow.appendChild(plus);
+    }
 
-      yearsRow.appendChild(pill);
+    const bodyRow = document.createElement('div');
+    bodyRow.className = 'year-slot-body';
+
+    if (owner) {
+      const preview = document.createElement('div');
+      preview.className = 'year-slot-preview';
+      preview.setAttribute('aria-hidden', 'true');
+      if (owner.imageThumbUrl) {
+        const img = document.createElement('img');
+        img.src = owner.imageThumbUrl;
+        img.alt = '';
+        preview.appendChild(img);
+      } else {
+        preview.innerHTML = buildPresetMiniSvg(owner.matrix);
+      }
+
+      const details = document.createElement('div');
+      details.className = 'year-slot-details';
+
+      const nameEl = document.createElement('div');
+      nameEl.className = 'year-slot-name';
+      nameEl.textContent = owner.name;
+
+      const dimsEl = document.createElement('div');
+      dimsEl.className = 'year-slot-dims';
+      dimsEl.textContent = `7 × ${owner.width}`;
+
+      details.appendChild(nameEl);
+      details.appendChild(dimsEl);
+      bodyRow.appendChild(preview);
+      bodyRow.appendChild(details);
+    } else {
+      const emptyLabel = document.createElement('span');
+      emptyLabel.className = 'year-slot-empty-label';
+      emptyLabel.textContent = isTarget ? 'Ready · design above' : 'Empty';
+      bodyRow.appendChild(emptyLabel);
     }
 
     card.appendChild(topRow);
-    card.appendChild(yearsRow);
+    card.appendChild(bodyRow);
+
     card.addEventListener('click', () => {
-      if (item.id === activeArtworkId) {
-        deselectArtworkItem();
-      } else {
-        selectArtworkItem(item.id, true);
+      selectYearSlot(yr, true);
+    });
+    card.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        selectYearSlot(yr, true);
       }
     });
 
@@ -837,15 +937,7 @@ function renderYearSelector() {
       if (yr === activePreviewYear) {
         return;
       }
-      activePreviewYear = yr;
-      const yearOwner = getArtworkForYear(yr);
-      if (yearOwner && yearOwner.id !== activeArtworkId) {
-        await selectArtworkItem(yearOwner.id, false);
-        return;
-      }
-      renderYearSelector();
-      await loadUserContributions(activePreviewYear);
-      renderCurrentView(matrixStore.getMatrix());
+      await selectYearSlot(yr, false);
     });
     yearSelectorContainer.appendChild(btn);
   }
@@ -1003,12 +1095,7 @@ async function deleteArtworkItem(id: string) {
   artworkItems.splice(index, 1);
 
   if (activeArtworkId === id) {
-    if (artworkItems.length === 0) {
-      deselectArtworkItem();
-    } else {
-      const fallback = artworkItems[Math.max(0, index - 1)];
-      await selectArtworkItem(fallback.id, true);
-    }
+    deselectArtworkItem();
   } else {
     renderArtworkItemsList();
     renderYearSelector();
@@ -1072,7 +1159,7 @@ function clearActiveArtworkContent() {
   if (!item) {
     return;
   }
-  clearArtworkImage(item.id);
+  deleteArtworkItem(item.id);
 }
 
 function applyLivePixelText() {
@@ -1594,7 +1681,6 @@ async function checkExistingUserRepo() {
       artworkCounter = 1;
 
       if (existing.config.patterns && Object.keys(existing.config.patterns).length > 0) {
-        const groupedByMatrix = new Map<string, { matrix: ContributionLevel[][]; years: number[] }>();
         const yearsList = Array.isArray(existing.config.years) && existing.config.years.length > 0
           ? existing.config.years
           : Object.keys(existing.config.patterns).map(Number);
@@ -1604,18 +1690,8 @@ async function checkExistingUserRepo() {
           if (!cfg || !Array.isArray(cfg.matrix)) {
             continue;
           }
-          const key = JSON.stringify(cfg.matrix);
-          const entry = groupedByMatrix.get(key);
-          if (entry) {
-            entry.years.push(yr);
-          } else {
-            groupedByMatrix.set(key, { matrix: cfg.matrix, years: [yr] });
-          }
-        }
-
-        for (const entry of groupedByMatrix.values()) {
-          const matchedPreset = findMatchingPreset(entry.matrix);
-          const item = createArtworkItem(entry.years, matchedPreset?.name, entry.matrix);
+          const matchedPreset = findMatchingPreset(cfg.matrix);
+          const item = createArtworkItem([yr], matchedPreset?.name || `${yr} Art`, cfg.matrix);
           item.mode = existing.config.mode === 'grayscale' ? 'grayscale' : 'bicolor';
           loadedItems.push(item);
         }
@@ -1624,9 +1700,11 @@ async function checkExistingUserRepo() {
           ? existing.config.years
           : [currentYear];
         const matchedPreset = findMatchingPreset(existing.config.matrix);
-        const item = createArtworkItem(yearsList, matchedPreset?.name, existing.config.matrix);
-        item.mode = existing.config.mode === 'grayscale' ? 'grayscale' : 'bicolor';
-        loadedItems.push(item);
+        for (const yr of yearsList) {
+          const item = createArtworkItem([yr], matchedPreset?.name || `${yr} Art`, existing.config.matrix);
+          item.mode = existing.config.mode === 'grayscale' ? 'grayscale' : 'bicolor';
+          loadedItems.push(item);
+        }
       }
 
       if (existing.config.flattenBackground !== undefined) {
@@ -1758,8 +1836,8 @@ matrixStore.subscribe((matrix) => {
     if (item.width !== prevWidth) {
       widthSlider.setValue(item.width);
     }
+    renderArtworkItemsList();
     if (item.width !== prevWidth || item.name !== prevName) {
-      renderArtworkItemsList();
       renderYearSelector();
     }
     renderDeployPlan();
@@ -1850,15 +1928,21 @@ shortcutsModalBackdrop.addEventListener('click', (e) => {
 });
 
 btnDeselectArtwork?.addEventListener('click', () => {
+  closeCopyYearPopover();
   deselectArtworkItem();
 });
 
-btnAddArtwork.addEventListener('click', async () => {
-  showWelcomeDemo = false;
-  const unassignedYear = availableYears.find((yr) => !getArtworkForYear(yr));
-  const newItem = createArtworkItem(unassignedYear !== undefined ? [unassignedYear] : []);
-  artworkItems.push(newItem);
-  await selectArtworkItem(newItem.id, true);
+btnCopyYear?.addEventListener('click', (e) => {
+  e.stopPropagation();
+  if (!copyYearPopover) {
+    return;
+  }
+  const willOpen = copyYearPopover.hidden;
+  if (willOpen) {
+    renderCopyYearPopover();
+  }
+  copyYearPopover.hidden = !willOpen;
+  btnCopyYear.setAttribute('aria-expanded', String(willOpen));
 });
 
 imageDropzone.addEventListener('click', () => triggerUploadForArtwork(ensureActiveArtwork().id));
@@ -2031,6 +2115,11 @@ jsonImportInput.addEventListener('change', async () => {
 
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
+    if (copyYearPopover && !copyYearPopover.hidden) {
+      e.preventDefault();
+      closeCopyYearPopover();
+      return;
+    }
     if (!shortcutsModalBackdrop.hidden) {
       e.preventDefault();
       closeShortcutsModal();
@@ -2105,6 +2194,9 @@ document.addEventListener('click', (e) => {
   if (!settingsDropdownMenu.contains(e.target as Node) && e.target !== btnContributionSettings) {
     settingsDropdownMenu.style.display = 'none';
     btnContributionSettings.setAttribute('aria-expanded', 'false');
+  }
+  if (copyYearPopover && !copyYearPopover.hidden && !copyYearWrapper.contains(e.target as Node)) {
+    closeCopyYearPopover();
   }
 });
 
