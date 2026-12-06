@@ -9,8 +9,11 @@ import {
   fetchContributionCalendar,
   fetchContributionCalendarSafe,
   formatDate,
+  isRenderPlanUnchanged,
+  MAX_TOTAL_COMMITS,
   parseOwnCommitsByDate,
-  sanitizeGitIdentity
+  sanitizeGitIdentity,
+  validateCommitBudget
 } from '../../../../templates/render.mjs';
 
 describe('render.mjs safety and scheduling', () => {
@@ -183,5 +186,56 @@ describe('render.mjs safety and scheduling', () => {
     expect(result.existingMap.get('2018-11-01')).toBe(0);
     expect(result.existingMap.get('2018-03-01')).toBe(1);
     expect(result.thresholds).toEqual({ 0: 0, 1: 1, 2: 4, 3: 8, 4: 12 });
+  });
+
+  it('detects unchanged render plans so no-op runs skip force-pushing', () => {
+    const existing = new Map<string, number>([
+      ['2026-01-01', 4],
+      ['2026-01-02', 8]
+    ]);
+
+    expect(
+      isRenderPlanUnchanged(
+        [
+          { dateStr: '2026-01-01', count: 4 },
+          { dateStr: '2026-01-02', count: 8 }
+        ],
+        existing
+      )
+    ).toBe(true);
+
+    expect(
+      isRenderPlanUnchanged(
+        [
+          { dateStr: '2026-01-01', count: 4 },
+          { dateStr: '2026-01-02', count: 9 }
+        ],
+        existing
+      )
+    ).toBe(false);
+
+    expect(
+      isRenderPlanUnchanged(
+        [{ dateStr: '2026-01-01', count: 4 }],
+        existing
+      )
+    ).toBe(false);
+
+    expect(isRenderPlanUnchanged([], new Map())).toBe(true);
+  });
+
+  it('enforces the safety circuit breaker when planned commits exceed the ceiling', () => {
+    expect(
+      validateCommitBudget([
+        { dateStr: '2026-01-01', count: 500 },
+        { dateStr: '2026-01-02', count: 700 }
+      ])
+    ).toBe(1200);
+
+    expect(() =>
+      validateCommitBudget([
+        { dateStr: '2026-01-01', count: MAX_TOTAL_COMMITS + 1 }
+      ])
+    ).toThrow(/safety limit/i);
   });
 });

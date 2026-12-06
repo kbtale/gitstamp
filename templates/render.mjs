@@ -2,6 +2,31 @@ import { readFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 
+export const MAX_TOTAL_COMMITS = 10000;
+
+export function isRenderPlanUnchanged(commitsByDate, ownCommitsByDate) {
+  const planned = commitsByDate.filter((item) => item && item.count > 0);
+  if (planned.length !== ownCommitsByDate.size) {
+    return false;
+  }
+  for (const item of planned) {
+    if (ownCommitsByDate.get(item.dateStr) !== item.count) {
+      return false;
+    }
+  }
+  return true;
+}
+
+export function validateCommitBudget(commitsByDate, maxCommits = MAX_TOTAL_COMMITS) {
+  const total = commitsByDate.reduce((sum, item) => sum + Math.max(0, item.count || 0), 0);
+  if (total > maxCommits) {
+    throw new Error(
+      `Planned render requires ${total} commits, which exceeds the safety limit of ${maxCommits}. Disable "Flatten background activity" or target fewer or quieter years, then redeploy.`
+    );
+  }
+  return total;
+}
+
 export function runGit(args, env = {}, input) {
   const result = spawnSync('git', args, {
     input,
@@ -327,7 +352,9 @@ export async function main() {
 
   let ownCommitsByDate = new Map();
   try {
-    ownCommitsByDate = parseOwnCommitsByDate(runGit(['log', '--format=%ad', '--date=short']));
+    ownCommitsByDate = parseOwnCommitsByDate(
+      runGit(['log', '--grep=^art: render$', '--format=%ad', '--date=short'])
+    );
   } catch {}
 
   for (const yearNum of yearsToProcess) {
@@ -375,6 +402,13 @@ export async function main() {
   }
 
   commitsByDate.sort((a, b) => a.dateStr.localeCompare(b.dateStr));
+
+  validateCommitBudget(commitsByDate);
+
+  if (isRenderPlanUnchanged(commitsByDate, ownCommitsByDate)) {
+    console.log('GitStamp: commit plan unchanged; skipping history rewrite and force-push.');
+    return;
+  }
 
   runGit(['config', 'user.name', authorName]);
   runGit(['config', 'user.email', authorEmail]);

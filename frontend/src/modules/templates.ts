@@ -6,6 +6,56 @@ export const RENDER_YML_TEMPLATE = renderYmlRaw;
 
 export const RENDER_MJS_TEMPLATE = renderMjsRaw;
 
+export function computeJitteredSundayCron(seed: string): string {
+  let hash = 2166136261;
+  for (let i = 0; i < seed.length; i++) {
+    hash ^= seed.charCodeAt(i);
+    hash = Math.imul(hash, 16777619) >>> 0;
+  }
+  const minute = hash % 60;
+  const hour = Math.floor(hash / 60) % 24;
+  return `${minute} ${hour} * * 0`;
+}
+
+export function generateRenderWorkflow(params: {
+  owner: string;
+  repoName: string;
+  includeRollingSchedule: boolean;
+}): string {
+  const { owner, repoName, includeRollingSchedule } = params;
+  const scheduleBlock = includeRollingSchedule
+    ? `  schedule:\n    - cron: '${computeJitteredSundayCron(`${owner.toLowerCase()}/${repoName.toLowerCase()}`)}'\n`
+    : '';
+
+  return `name: GitStamp Render
+
+on:
+${scheduleBlock}  push:
+    paths:
+      - 'art.json'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - env:
+          GITHUB_TOKEN: \${{ secrets.GITHUB_TOKEN }}
+        run: node scripts/render.mjs
+`;
+}
+
 const PRODUCTION_APP_URL = 'https://gitstamp.vercel.app';
 const SOURCE_REPO_URL = 'https://github.com/kbtale/gitstamp';
 
