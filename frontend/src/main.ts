@@ -24,7 +24,7 @@ import {
   createBrushPalette
 } from './modules/ui-components';
 import { renderTextToMatrix } from './modules/pixel-text';
-import { STARTER_PRESETS, StarterPreset } from './modules/starter-presets';
+import { PRESET_CATEGORIES, PresetCategory, STARTER_PRESETS, StarterPreset } from './modules/starter-presets';
 import { parseArtMatrix, serializeArtMatrix } from './modules/art-io';
 import { showToast } from './modules/toast';
 import { showConfirmDialog } from './modules/confirm-dialog';
@@ -57,6 +57,8 @@ let currentViewMode: 'profile' | 'editor' = 'profile';
 let activeSourceTab: SourceTab = 'text';
 let activeTextSpacing: number = 1;
 let activePresetId: string | null = null;
+let activePresetCategory: 'All' | PresetCategory = 'All';
+let presetSearchQuery: string = '';
 let highlightBounds: boolean = false;
 let userProfileCalendar: ContributionLevel[][] | null = null;
 let userTotalContributions: number | null = null;
@@ -94,6 +96,10 @@ const textSpacingContainer = document.getElementById('text-spacing-container') a
 const quickWordsRow = document.getElementById('quick-words-row') as HTMLElement;
 const pixelTextInput = document.getElementById('pixel-text-input') as HTMLInputElement;
 const presetGallery = document.getElementById('preset-gallery') as HTMLElement;
+const presetCategoryBar = document.getElementById('preset-category-bar') as HTMLElement;
+const presetSearchInput = document.getElementById('preset-search-input') as HTMLInputElement;
+const presetCountLabel = document.getElementById('preset-count-label') as HTMLElement;
+const btnRandomPreset = document.getElementById('btn-random-preset') as HTMLButtonElement;
 const btnOpenShortcuts = document.getElementById('btn-open-shortcuts') as HTMLButtonElement;
 const btnStatusShortcuts = document.getElementById('btn-status-shortcuts') as HTMLButtonElement;
 const shortcutsModalBackdrop = document.getElementById('shortcuts-modal-backdrop') as HTMLElement;
@@ -266,7 +272,7 @@ const sourceTabsControl = createSegmentedControl<SourceTab>({
   variant: 'tabs',
   options: [
     { label: 'Text', value: 'text' },
-    { label: 'Presets', value: 'presets' },
+    { label: `Presets (${STARTER_PRESETS.length})`, value: 'presets' },
     { label: 'Image', value: 'image' },
     { label: `Layers (${artworkItems.length})`, value: 'layers' }
   ],
@@ -858,7 +864,7 @@ function applyLivePixelText() {
     return;
   }
   activePresetId = null;
-  renderPresetGallery();
+  syncPresetSelection();
   syncQuickWordPills();
   const activeBrush = matrixStore.getActiveBrush();
   const shade: ContributionLevel = activeBrush > 0 ? activeBrush : 4;
@@ -866,47 +872,143 @@ function applyLivePixelText() {
   applyMatrixToActiveArtwork(matrix, text.toUpperCase());
 }
 
+function getFilteredPresets(): StarterPreset[] {
+  const query = presetSearchQuery.trim().toLowerCase();
+  return STARTER_PRESETS.filter((preset) => {
+    if (activePresetCategory !== 'All' && preset.category !== activePresetCategory) {
+      return false;
+    }
+    if (!query) {
+      return true;
+    }
+    return (
+      preset.name.toLowerCase().includes(query) ||
+      preset.category.toLowerCase().includes(query) ||
+      preset.id.toLowerCase().includes(query)
+    );
+  });
+}
+
+function buildPresetMiniSvg(matrix: ContributionLevel[][]): string {
+  const cols = matrix[0]?.length || 1;
+  const vbW = cols * 5 - 1;
+  const parts: string[] = [];
+  for (let r = 0; r < 7; r++) {
+    const y = r * 5;
+    for (let c = 0; c < cols; c++) {
+      const lvl = matrix[r][c];
+      if (lvl > 0) {
+        parts.push(`<rect x="${c * 5}" y="${y}" width="4" height="4" rx="1" class="preset-px-${lvl}"/>`);
+      }
+    }
+  }
+  return `<svg class="preset-mini-svg" viewBox="0 0 ${vbW} 34" preserveAspectRatio="xMidYMid meet" aria-hidden="true">${parts.join('')}</svg>`;
+}
+
+function syncPresetSelection() {
+  if (!presetGallery) {
+    return;
+  }
+  presetGallery.querySelectorAll<HTMLButtonElement>('.preset-chip').forEach((btn) => {
+    btn.classList.toggle('is-selected', btn.dataset.presetId === activePresetId);
+  });
+}
+
+function applyPreset(preset: StarterPreset) {
+  activePresetId = preset.id;
+  syncPresetSelection();
+  syncQuickWordPills();
+  applyMatrixToActiveArtwork(preset.matrix, preset.name);
+  showToast(`Loaded "${preset.name}" preset`, 'info', 2000);
+}
+
+function renderPresetCategoryBar() {
+  if (!presetCategoryBar) {
+    return;
+  }
+  presetCategoryBar.innerHTML = '';
+  const categories: Array<'All' | PresetCategory> = ['All', ...PRESET_CATEGORIES];
+  const fragment = document.createDocumentFragment();
+
+  for (const cat of categories) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `preset-cat-pill ${activePresetCategory === cat ? 'is-active' : ''}`.trim();
+    btn.dataset.category = cat;
+    btn.textContent = cat;
+    btn.addEventListener('click', () => {
+      if (activePresetCategory === cat) {
+        return;
+      }
+      activePresetCategory = cat;
+      renderPresetCategoryBar();
+      renderPresetGallery();
+    });
+    fragment.appendChild(btn);
+  }
+
+  presetCategoryBar.appendChild(fragment);
+}
+
 function renderPresetGallery() {
   if (!presetGallery) {
     return;
   }
+  const filtered = getFilteredPresets();
+  if (presetCountLabel) {
+    presetCountLabel.textContent =
+      filtered.length === STARTER_PRESETS.length
+        ? `${STARTER_PRESETS.length} total`
+        : `${filtered.length} / ${STARTER_PRESETS.length}`;
+  }
+
   presetGallery.innerHTML = '';
 
-  STARTER_PRESETS.forEach((preset: StarterPreset) => {
+  if (filtered.length === 0) {
+    const empty = document.createElement('div');
+    empty.className = 'preset-empty-state';
+    empty.textContent = 'No presets match that search. Try another keyword or switch to All.';
+    presetGallery.appendChild(empty);
+    return;
+  }
+
+  const fragment = document.createDocumentFragment();
+
+  for (const preset of filtered) {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = `preset-chip ${activePresetId === preset.id ? 'is-selected' : ''}`.trim();
-    btn.title = `Load ${preset.name} preset`;
+    btn.dataset.presetId = preset.id;
+    btn.title = `Load ${preset.name} (${preset.category})`;
 
-    const mini = document.createElement('span');
-    mini.className = 'preset-mini-grid';
-    mini.setAttribute('aria-hidden', 'true');
-    const cols = Math.min(12, preset.matrix[0].length);
-    mini.style.gridTemplateColumns = `repeat(${cols}, 3.5px)`;
-    for (let r = 0; r < 7; r++) {
-      for (let c = 0; c < cols; c++) {
-        const srcCol = Math.floor((c / cols) * preset.matrix[0].length);
-        const dot = document.createElement('span');
-        dot.className = `preset-dot cell-level-${preset.matrix[r][srcCol]}`;
-        mini.appendChild(dot);
-      }
-    }
+    const thumb = document.createElement('span');
+    thumb.className = 'preset-thumb-box';
+    thumb.setAttribute('aria-hidden', 'true');
+    thumb.innerHTML = buildPresetMiniSvg(preset.matrix);
+
+    const meta = document.createElement('span');
+    meta.className = 'preset-chip-meta';
 
     const label = document.createElement('span');
     label.className = 'preset-chip-label';
     label.textContent = preset.name;
 
-    btn.appendChild(mini);
-    btn.appendChild(label);
+    const dims = document.createElement('span');
+    dims.className = 'preset-chip-dims';
+    dims.textContent = `7×${preset.matrix[0].length}`;
+
+    meta.appendChild(label);
+    meta.appendChild(dims);
+
+    btn.appendChild(thumb);
+    btn.appendChild(meta);
     btn.addEventListener('click', () => {
-      activePresetId = preset.id;
-      renderPresetGallery();
-      syncQuickWordPills();
-      applyMatrixToActiveArtwork(preset.matrix, preset.name);
-      showToast(`Loaded "${preset.name}" preset`, 'info', 2000);
+      applyPreset(preset);
     });
-    presetGallery.appendChild(btn);
-  });
+    fragment.appendChild(btn);
+  }
+
+  presetGallery.appendChild(fragment);
 }
 
 async function handleFileUpload(file: File, targetId: string = activeArtworkId) {
@@ -967,7 +1069,7 @@ async function handleFileUpload(file: File, targetId: string = activeArtworkId) 
     switchSourceTab('image');
     syncSidebarToActiveArtwork();
     renderArtworkItemsList();
-    renderPresetGallery();
+    syncPresetSelection();
     renderYearSelector();
     renderDeployPlan();
     await loadUserContributions(activePreviewYear);
@@ -1515,6 +1617,26 @@ quickWordsRow.addEventListener('click', (e) => {
   applyLivePixelText();
 });
 
+presetSearchInput?.addEventListener('input', () => {
+  presetSearchQuery = presetSearchInput.value;
+  renderPresetGallery();
+});
+
+btnRandomPreset?.addEventListener('click', () => {
+  const pool = getFilteredPresets();
+  const candidates = pool.length > 0 ? pool : STARTER_PRESETS;
+  if (candidates.length === 0) {
+    return;
+  }
+  const filteredPool = candidates.length > 1
+    ? candidates.filter((p) => p.id !== activePresetId)
+    : candidates;
+  const pick = filteredPool[Math.floor(Math.random() * filteredPool.length)];
+  applyPreset(pick);
+  const selectedEl = presetGallery.querySelector<HTMLButtonElement>(`.preset-chip[data-preset-id="${pick.id}"]`);
+  selectedEl?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+});
+
 btnThemeToggle.addEventListener('click', () => {
   currentTheme = currentTheme === 'dark' ? 'light' : 'dark';
   graphPreviewContainer.setAttribute('data-graph-theme', currentTheme);
@@ -1571,7 +1693,7 @@ jsonImportInput.addEventListener('change', async () => {
     const raw = await file.text();
     const { matrix, name } = parseArtMatrix(raw);
     activePresetId = null;
-    renderPresetGallery();
+    syncPresetSelection();
     applyMatrixToActiveArtwork(matrix, name || file.name.replace(/\.json$/i, ''));
     showToast('Imported artwork JSON', 'success', 2400);
   } catch (err: any) {
@@ -1882,6 +2004,7 @@ async function init() {
   switchSourceTab(activeSourceTab);
   syncSidebarToActiveArtwork();
   renderArtworkItemsList();
+  renderPresetCategoryBar();
   renderPresetGallery();
   renderYearSelector();
   renderDeployPlan();
