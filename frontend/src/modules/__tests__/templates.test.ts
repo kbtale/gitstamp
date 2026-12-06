@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { computeJitteredSundayCron, generateReadme, generateRenderWorkflow } from '../templates';
+import {
+  computeJitteredSundayCron,
+  generateArtworkPreviewSvg,
+  generateReadme,
+  generateRenderWorkflow
+} from '../templates';
 import { ContributionLevel } from '../../types';
 
 describe('generateReadme', () => {
@@ -7,7 +12,7 @@ describe('generateReadme', () => {
     new Array<ContributionLevel>(20).fill(4)
   );
 
-  it('sells GitStamp with CTA, AI agent prompt, and detailed How It Works without Artwork Preview', () => {
+  it('includes visual GitStamp logo, preview.svg embed, CTA, AI agent prompt, and How It Works without emoji grids', () => {
     const md = generateReadme(sampleMatrix, 'kbtale', 'https://gitstamp.carlosblog.com/?foo=bar', [2026, 2025], {
       repoName: 'my-art-repo',
       includeRollingSchedule: true
@@ -17,7 +22,9 @@ describe('generateReadme', () => {
     expect(md).not.toContain('🟩');
     expect(md).not.toContain('⬜');
     expect(md).not.toContain('\u2014');
-    expect(md).toContain('# my-art-repo:');
+    expect(md).toContain('https://gitstamp.carlosblog.com/logo.png');
+    expect(md).toContain('src="./preview.svg"');
+    expect(md).toContain('# my-art-repo');
     expect(md).toContain('7 x 20');
     expect(md).toContain('140 active cells');
     expect(md).toContain('300+ starter presets');
@@ -34,6 +41,7 @@ describe('generateReadme', () => {
   it('falls back to production URL when deployed from localhost', () => {
     const md = generateReadme(sampleMatrix, 'kbtale', 'http://localhost:5173/', [2026]);
     expect(md).toContain('https://gitstamp.carlosblog.com');
+    expect(md).toContain('https://gitstamp.carlosblog.com/logo.png');
     expect(md).not.toContain('localhost');
   });
 
@@ -59,5 +67,33 @@ describe('generateReadme', () => {
     });
     expect(staticYml).not.toContain('schedule:');
     expect(staticYml).toContain('workflow_dispatch:');
+  });
+
+  it('renders an XML-safe multi-year preview SVG with GitStamp branding and authentic GitHub greens', () => {
+    const secondMatrix: ContributionLevel[][] = Array.from({ length: 7 }, () =>
+      new Array<ContributionLevel>(10).fill(2)
+    );
+    const svg = generateArtworkPreviewSvg({
+      authorName: 'dev<test>',
+      repoName: 'art&graph',
+      matrix: sampleMatrix,
+      years: [2026, 2025],
+      patterns: {
+        '2026': { type: 'rolling', matrix: sampleMatrix },
+        '2025': { type: 'calendar', matrix: secondMatrix }
+      },
+      webAppUrl: 'http://localhost:4173/'
+    });
+
+    expect(svg.startsWith('<svg ')).toBe(true);
+    expect(svg).toContain('@dev&lt;test&gt;/art&amp;graph');
+    expect(svg).toContain('2026 Rolling');
+    expect(svg).toContain('2025');
+    expect(svg).toContain('#39d353');
+    expect(svg).toContain('#006d32');
+    expect(svg).toContain('gitstamp.carlosblog.com');
+    expect(svg).toContain('210 active cells stamped');
+    expect(svg).not.toContain('localhost');
+    expect(svg).not.toContain('\u2014');
   });
 });
