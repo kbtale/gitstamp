@@ -32,6 +32,12 @@
       <button type="button" class="repo-pill-btn" id="btn-open-deploy-pill" title="Configure target repository and deployment">
         <span class="repo-pill-text" id="header-repo-pill-text" translate="no">gitstamp-art</span>
       </button>
+      <button type="button" class="btn btn-surface btn-sm star-repo-btn" id="btn-star-repo-logged-in" title="Star kbtale/gitstamp on GitHub" hidden>
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>
+        </svg>
+        <span id="btn-star-repo-label">Star repo</span>
+      </button>
     </div>
 
     <nav class="header-nav" aria-label="Primary navigation">
@@ -564,6 +570,13 @@
             Install GitHub App
           </button>
         </div>
+
+        <label class="deploy-optin-row" id="deploy-star-optin-row" for="opt-in-star-repo">
+          <input type="checkbox" id="opt-in-star-repo" />
+          <span class="deploy-optin-copy">
+            Star <code>kbtale/gitstamp</code> on GitHub to support the project (optional)
+          </span>
+        </label>
 
         <button type="button" class="btn btn-primary btn-lg drawer-primary-cta" id="btn-deploy">
           Deploy to My GitHub Profile

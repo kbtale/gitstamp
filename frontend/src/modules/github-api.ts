@@ -235,6 +235,25 @@ export async function fetchExistingArt(
   }
 }
 
+export async function checkRepoStarred(
+  token: string,
+  owner: string,
+  repo: string
+): Promise<boolean> {
+  try {
+    const res = await fetch(`https://api.github.com/user/starred/${owner}/${repo}`, {
+      headers: {
+        Authorization: `Bearer ${token}`,
+        Accept: 'application/vnd.github+json',
+        'X-GitHub-Api-Version': '2022-11-28'
+      }
+    });
+    return res.status === 204;
+  } catch {
+    return false;
+  }
+}
+
 export async function starRepo(
   token: string,
   owner: string,

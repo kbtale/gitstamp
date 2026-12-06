@@ -14,8 +14,10 @@ import {
 import {
   AppInstallationStatus,
   checkAppInstallation,
+  checkRepoStarred,
   fetchExistingArt,
-  fetchUserContributions
+  fetchUserContributions,
+  starRepo
 } from './modules/github-api';
 import {
   createSegmentedControl,
@@ -52,6 +54,7 @@ let activeAppSlug: string = DEFAULT_APP_SLUG;
 let currentUser: UserProfile | null = getStoredUser();
 let appInstallStatus: AppInstallationStatus | null = null;
 let isCheckingInstallation: boolean = false;
+let hasStarredSourceRepo: boolean = false;
 let currentTheme: AppTheme = 'dark';
 let currentViewMode: 'profile' | 'editor' = 'profile';
 let activeSourceTab: SourceTab = 'text';
@@ -78,6 +81,10 @@ const btnOpenAuth = document.getElementById('btn-open-auth') as HTMLButtonElemen
 const btnOpenDeploy = document.getElementById('btn-open-deploy') as HTMLButtonElement;
 const btnOpenDeployPill = document.getElementById('btn-open-deploy-pill') as HTMLButtonElement;
 const headerRepoPillText = document.getElementById('header-repo-pill-text') as HTMLElement;
+const btnStarRepoLoggedIn = document.getElementById('btn-star-repo-logged-in') as HTMLButtonElement;
+const btnStarRepoLabel = document.getElementById('btn-star-repo-label') as HTMLElement;
+const deployStarOptInRow = document.getElementById('deploy-star-optin-row') as HTMLElement;
+const optInStarRepo = document.getElementById('opt-in-star-repo') as HTMLInputElement;
 
 const btnAddArtwork = document.getElementById('btn-add-artwork') as HTMLButtonElement;
 const artworkItemsList = document.getElementById('artwork-items-list') as HTMLElement;
@@ -1428,6 +1435,35 @@ async function checkExistingUserRepo() {
   }
 }
 
+function updateStarRepoUi() {
+  if (!btnStarRepoLoggedIn || !btnStarRepoLabel) {
+    return;
+  }
+  btnStarRepoLoggedIn.hidden = !currentUser;
+  btnStarRepoLoggedIn.classList.toggle('is-starred', hasStarredSourceRepo);
+  btnStarRepoLabel.textContent = hasStarredSourceRepo ? 'Starred' : 'Star repo';
+  btnStarRepoLoggedIn.title = hasStarredSourceRepo
+    ? 'Starred kbtale/gitstamp on GitHub'
+    : 'Star kbtale/gitstamp on GitHub';
+  if (deployStarOptInRow) {
+    deployStarOptInRow.hidden = hasStarredSourceRepo;
+  }
+  if (hasStarredSourceRepo && optInStarRepo) {
+    optInStarRepo.checked = false;
+  }
+}
+
+async function refreshStarredStatus() {
+  const token = getStoredToken();
+  if (!currentUser || !token) {
+    hasStarredSourceRepo = false;
+    updateStarRepoUi();
+    return;
+  }
+  hasStarredSourceRepo = await checkRepoStarred(token, 'kbtale', 'gitstamp');
+  updateStarRepoUi();
+}
+
 function updateAuthDisplay() {
   if (currentUser) {
     btnOpenAuth.style.display = 'none';
@@ -1442,6 +1478,7 @@ function updateAuthDisplay() {
     btnLogout?.addEventListener('click', () => {
       clearAuth();
       currentUser = null;
+      hasStarredSourceRepo = false;
       userProfileCalendar = null;
       userTotalContributions = null;
       yearContributionsCache.clear();
@@ -1450,6 +1487,8 @@ function updateAuthDisplay() {
       updateTargetRepoLink();
       renderCurrentView(matrixStore.getMatrix());
     });
+    updateStarRepoUi();
+    refreshStarredStatus();
     checkExistingUserRepo();
     refreshAppInstallationStatus();
     updateTargetRepoLink();
@@ -1457,6 +1496,8 @@ function updateAuthDisplay() {
   } else {
     authStatusContainer.innerHTML = '';
     btnOpenAuth.style.display = 'inline-flex';
+    hasStarredSourceRepo = false;
+    updateStarRepoUi();
     repoStatusBadge.textContent = 'Public Repo';
     repoStatusBadge.classList.remove('is-connected');
     btnOpenDeployPill.classList.remove('is-connected');
@@ -1822,6 +1863,28 @@ document.addEventListener('visibilitychange', () => {
   }
 });
 
+btnStarRepoLoggedIn?.addEventListener('click', async () => {
+  const token = getStoredToken();
+  if (!currentUser || !token) {
+    openExternalTab('https://github.com/kbtale/gitstamp');
+    return;
+  }
+  if (hasStarredSourceRepo) {
+    openExternalTab('https://github.com/kbtale/gitstamp');
+    return;
+  }
+  btnStarRepoLoggedIn.disabled = true;
+  const starred = await starRepo(token, 'kbtale', 'gitstamp');
+  btnStarRepoLoggedIn.disabled = false;
+  if (starred) {
+    hasStarredSourceRepo = true;
+    updateStarRepoUi();
+    showToast('Starred kbtale/gitstamp on GitHub. Thank you!', 'success', 3200);
+  } else {
+    openExternalTab('https://github.com/kbtale/gitstamp');
+  }
+});
+
 btnOpenAuth.addEventListener('click', async () => {
   saveStudioDraft();
   const redirectUri = window.location.origin + window.location.pathname;
@@ -1877,15 +1940,20 @@ btnDeploy.addEventListener('click', async () => {
       flattenBackground
     });
 
+    const shouldStar = Boolean(optInStarRepo?.checked && !hasStarredSourceRepo);
     await deployArtworkToGithub({
       token,
       user: currentUser,
       repoName,
       artData,
       webAppUrl: window.location.href,
+      starSourceRepo: shouldStar,
       callbacks: { onStep: setStepStatus }
     });
 
+    if (shouldStar) {
+      await refreshStarredStatus();
+    }
     await refreshAppInstallationStatus();
     showToast(`Deployed to @${currentUser.login}/${repoName}. Render workflow running.`, 'success', 5500);
   } catch (err: any) {

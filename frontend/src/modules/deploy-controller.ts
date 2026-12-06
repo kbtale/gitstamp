@@ -8,7 +8,7 @@ import {
   starRepo,
   triggerWorkflow
 } from './github-api';
-import { generateReadme, RENDER_MJS_TEMPLATE, RENDER_YML_TEMPLATE } from './templates';
+import { generateReadme, generateRenderWorkflow, RENDER_MJS_TEMPLATE } from './templates';
 
 export type StepStatus = 'pending' | 'running' | 'success' | 'error';
 
@@ -114,9 +114,10 @@ export async function deployArtworkToGithub(params: {
   repoName: string;
   artData: ArtConfig;
   webAppUrl: string;
+  starSourceRepo?: boolean;
   callbacks: DeployCallbacks;
 }): Promise<void> {
-  const { token, user, repoName, artData, webAppUrl, callbacks } = params;
+  const { token, user, repoName, artData, webAppUrl, starSourceRepo = false, callbacks } = params;
   const owner = user.login;
 
   callbacks.onStep('repo', 'running', `1. Verifying repository @${owner}/${repoName}…`);
@@ -132,6 +133,14 @@ export async function deployArtworkToGithub(params: {
 
   callbacks.onStep('files', 'running', '2. Committing engine files (art.json, render.mjs, workflow, README)…');
 
+  const includeRollingSchedule = Object.values(artData.patterns || {}).some(
+    (entry) => entry.type === 'rolling'
+  );
+  const workflowContent = generateRenderWorkflow({
+    owner,
+    repoName,
+    includeRollingSchedule
+  });
   const readmeContent = generateReadme(artData.matrix, owner, webAppUrl, artData.years);
 
   const artSha = (await getFile(token, owner, repoName, 'art.json'))?.sha;
@@ -162,8 +171,10 @@ export async function deployArtworkToGithub(params: {
     owner,
     repoName,
     '.github/workflows/render.yml',
-    RENDER_YML_TEMPLATE,
-    'feat(gitstamp): setup weekly self-centering workflow',
+    workflowContent,
+    includeRollingSchedule
+      ? 'feat(gitstamp): setup weekly self-centering workflow'
+      : 'feat(gitstamp): setup render workflow',
     ymlSha
   );
 
@@ -181,7 +192,9 @@ export async function deployArtworkToGithub(params: {
   callbacks.onStep('files', 'success', '2. Engine files committed');
 
   callbacks.onStep('dispatch', 'running', '3. Dispatching render workflow…');
-  await starRepo(token, 'kbtale', 'gitstamp');
+  if (starSourceRepo) {
+    await starRepo(token, 'kbtale', 'gitstamp');
+  }
   await triggerWorkflow(token, owner, repoName, 'render.yml', repo.default_branch);
   callbacks.onStep('dispatch', 'success', '3. Workflow dispatched. Profile graph updating.');
 }
