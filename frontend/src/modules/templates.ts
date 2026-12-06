@@ -56,7 +56,7 @@ jobs:
 `;
 }
 
-const PRODUCTION_APP_URL = 'https://gitstamp.vercel.app';
+const PRODUCTION_APP_URL = 'https://gitstamp.carlosblog.com';
 const SOURCE_REPO_URL = 'https://github.com/kbtale/gitstamp';
 
 function normalizeWebAppUrl(rawUrl?: string): string {
