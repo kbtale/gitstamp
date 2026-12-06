@@ -71,11 +71,15 @@ let showProfileContributions: boolean = true;
 let flattenBackground: boolean = true;
 let isSyncingMatrix: boolean = false;
 
-const initialShowcaseMatrix = renderTextToMatrix('GITSTAMP', { shade: 4, spacing: 1, maxWidth: 53 });
+const initialUrlParams = new URLSearchParams(window.location.search);
+const hasStoredSession = Boolean((getStoredToken() && getStoredUser()) || initialUrlParams.has('code'));
+const initialShowcaseMatrix = hasStoredSession
+  ? Array.from({ length: 7 }, () => new Array<ContributionLevel>(24).fill(0))
+  : renderTextToMatrix('GITSTAMP', { shade: 4, spacing: 1, maxWidth: 53 });
 const matrixStore = new MatrixStore(
   initialShowcaseMatrix[0].length,
   initialShowcaseMatrix,
-  'GITSTAMP'
+  hasStoredSession ? 'None selected' : 'GITSTAMP'
 );
 
 const authStatusContainer = document.getElementById('auth-status-container') as HTMLElement;
@@ -89,6 +93,7 @@ const deployStarOptInRow = document.getElementById('deploy-star-optin-row') as H
 const optInStarRepo = document.getElementById('opt-in-star-repo') as HTMLInputElement;
 
 const btnAddArtwork = document.getElementById('btn-add-artwork') as HTMLButtonElement;
+const btnDeselectArtwork = document.getElementById('btn-deselect-artwork') as HTMLButtonElement;
 const artworkItemsList = document.getElementById('artwork-items-list') as HTMLElement;
 const artworksTrayCount = document.getElementById('artworks-tray-count') as HTMLElement;
 const fileInput = document.getElementById('file-input') as HTMLInputElement;
@@ -222,11 +227,61 @@ function createArtworkItem(
   };
 }
 
-let artworkItems: ArtworkItem[] = [createArtworkItem([currentYear], 'GITSTAMP', initialShowcaseMatrix)];
-let activeArtworkId: string = artworkItems[0].id;
+let artworkItems: ArtworkItem[] = hasStoredSession
+  ? []
+  : [createArtworkItem([currentYear], 'GITSTAMP', initialShowcaseMatrix)];
+let activeArtworkId: string | null = artworkItems[0]?.id || null;
 
-function getActiveArtwork(): ArtworkItem {
-  return artworkItems.find((item) => item.id === activeArtworkId) || artworkItems[0];
+function matricesEqual(a: ContributionLevel[][], b: ContributionLevel[][]): boolean {
+  if (a.length !== b.length) {
+    return false;
+  }
+  for (let r = 0; r < a.length; r++) {
+    if (a[r].length !== b[r].length) {
+      return false;
+    }
+    for (let c = 0; c < a[r].length; c++) {
+      if (a[r][c] !== b[r][c]) {
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
+function findMatchingPreset(matrix: ContributionLevel[][]): StarterPreset | null {
+  for (const preset of STARTER_PRESETS) {
+    if (matricesEqual(preset.matrix, matrix)) {
+      return preset;
+    }
+  }
+  return null;
+}
+
+function getActiveArtwork(): ArtworkItem | null {
+  if (!activeArtworkId) {
+    return null;
+  }
+  return artworkItems.find((item) => item.id === activeArtworkId) || null;
+}
+
+function ensureActiveArtwork(): ArtworkItem {
+  const existing = getActiveArtwork();
+  if (existing) {
+    return existing;
+  }
+  const ownerForYear = getArtworkForYear(activePreviewYear);
+  if (ownerForYear) {
+    activeArtworkId = ownerForYear.id;
+    return ownerForYear;
+  }
+  const unassignedYear = !getArtworkForYear(activePreviewYear)
+    ? activePreviewYear
+    : availableYears.find((yr) => !getArtworkForYear(yr));
+  const created = createArtworkItem(unassignedYear !== undefined ? [unassignedYear] : []);
+  artworkItems.push(created);
+  activeArtworkId = created.id;
+  return created;
 }
 
 function getArtworkForYear(year: number): ArtworkItem | undefined {
@@ -271,10 +326,49 @@ function switchSourceTab(tab: SourceTab) {
 
 function syncQuickWordPills() {
   const current = pixelTextInput.value.trim().toUpperCase();
+  const activeItem = getActiveArtwork();
   quickWordsRow.querySelectorAll<HTMLButtonElement>('.word-pill').forEach((btn) => {
-    const match = (btn.dataset.word || '').toUpperCase() === current && activePresetId === null;
+    const match =
+      Boolean(activeItem) &&
+      current.length > 0 &&
+      (btn.dataset.word || '').toUpperCase() === current &&
+      activePresetId === null;
     btn.classList.toggle('is-selected', match);
   });
+}
+
+function syncSourceControlsToActiveArtwork() {
+  const item = getActiveArtwork();
+  if (btnDeselectArtwork) {
+    btnDeselectArtwork.hidden = !item;
+  }
+  if (!item || !hasArtworkContent(item)) {
+    activePresetId = null;
+    pixelTextInput.value = '';
+    syncPresetSelection();
+    syncQuickWordPills();
+    return;
+  }
+  const matchedPreset = findMatchingPreset(item.matrix);
+  if (matchedPreset) {
+    activePresetId = matchedPreset.id;
+    pixelTextInput.value = '';
+    syncPresetSelection();
+    syncQuickWordPills();
+    return;
+  }
+  activePresetId = null;
+  const candidate = item.name.trim().toUpperCase();
+  const quickMatch = Array.from(quickWordsRow.querySelectorAll<HTMLButtonElement>('.word-pill')).some(
+    (btn) => (btn.dataset.word || '').toUpperCase() === candidate
+  );
+  if (quickMatch && !item.image) {
+    pixelTextInput.value = candidate;
+  } else if (pixelTextInput.value.trim().toUpperCase() !== candidate) {
+    pixelTextInput.value = '';
+  }
+  syncPresetSelection();
+  syncQuickWordPills();
 }
 
 const sourceTabsControl = createSegmentedControl<SourceTab>({
@@ -314,6 +408,9 @@ const modeControl = createSegmentedControl<ProcessingMode>({
   initialValue: 'auto',
   onChange: (mode) => {
     const item = getActiveArtwork();
+    if (!item) {
+      return;
+    }
     item.mode = mode;
     if (mode === 'auto') {
       item.isUserManualThreshold = false;
@@ -330,6 +427,9 @@ const thresholdSlider = createSlider({
   label: 'Threshold',
   onChange: (val) => {
     const item = getActiveArtwork();
+    if (!item) {
+      return;
+    }
     item.threshold = val;
     item.isUserManualThreshold = true;
     if (item.mode === 'auto') {
@@ -346,6 +446,9 @@ const invertToggle = createToggleSwitch({
   initialChecked: false,
   onChange: (checked) => {
     const item = getActiveArtwork();
+    if (!item) {
+      return;
+    }
     item.invert = checked;
     reprocessCurrentImage();
   }
@@ -360,6 +463,10 @@ const widthSlider = createSlider({
   inline: true,
   onChange: (cols) => {
     const item = getActiveArtwork();
+    if (!item) {
+      matrixStore.setWidth(cols);
+      return;
+    }
     item.width = cols;
     matrixStore.setWidth(cols);
     if (item.image) {
@@ -424,6 +531,15 @@ function setAvailableYears(userYears?: number[]) {
 
 function syncSidebarToActiveArtwork() {
   const item = getActiveArtwork();
+  if (!item) {
+    modeControl.setValue('auto');
+    thresholdSlider.setValue(128);
+    invertToggle.setChecked(false);
+    widthSlider.setValue(matrixStore.getMatrix()[0]?.length || 24);
+    dropzoneTitle.textContent = 'Drop or choose an image';
+    dropzoneSub.textContent = 'PNG, JPG, SVG, or WEBP';
+    return;
+  }
   modeControl.setValue(item.mode);
   thresholdSlider.setValue(item.threshold);
   invertToggle.setChecked(item.invert);
@@ -533,10 +649,21 @@ function renderArtworkItemsList() {
   if (artworksTrayCount) {
     artworksTrayCount.textContent = String(artworkItems.length);
   }
+  if (btnDeselectArtwork) {
+    btnDeselectArtwork.hidden = !getActiveArtwork();
+  }
   if (!artworkItemsList) {
     return;
   }
   artworkItemsList.innerHTML = '';
+
+  if (artworkItems.length === 0) {
+    const empty = document.createElement('div');
+    empty.className = 'artworks-empty-state';
+    empty.textContent = 'No artwork selected. Type text, pick a preset, drop an image, or click Add Artwork.';
+    artworkItemsList.appendChild(empty);
+    return;
+  }
 
   for (const item of artworkItems) {
     const card = document.createElement('div');
@@ -598,31 +725,17 @@ function renderArtworkItemsList() {
     const actions = document.createElement('div');
     actions.className = 'artwork-card-actions';
 
-    if (artworkItems.length > 1) {
-      const deleteBtn = document.createElement('button');
-      deleteBtn.type = 'button';
-      deleteBtn.className = 'btn-artwork-action danger';
-      deleteBtn.setAttribute('aria-label', `Remove ${item.name}`);
-      deleteBtn.title = `Remove ${item.name}`;
-      deleteBtn.innerHTML = CLOSE_ICON_SVG;
-      deleteBtn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        deleteArtworkItem(item.id);
-      });
-      actions.appendChild(deleteBtn);
-    } else if (item.image) {
-      const clearBtn = document.createElement('button');
-      clearBtn.type = 'button';
-      clearBtn.className = 'btn-artwork-action danger';
-      clearBtn.setAttribute('aria-label', 'Remove image');
-      clearBtn.title = 'Remove image';
-      clearBtn.innerHTML = CLOSE_ICON_SVG;
-      clearBtn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        clearArtworkImage(item.id);
-      });
-      actions.appendChild(clearBtn);
-    }
+    const deleteBtn = document.createElement('button');
+    deleteBtn.type = 'button';
+    deleteBtn.className = 'btn-artwork-action danger';
+    deleteBtn.setAttribute('aria-label', `Remove ${item.name}`);
+    deleteBtn.title = `Remove ${item.name}`;
+    deleteBtn.innerHTML = CLOSE_ICON_SVG;
+    deleteBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      deleteArtworkItem(item.id);
+    });
+    actions.appendChild(deleteBtn);
 
     topRow.appendChild(thumbBtn);
     topRow.appendChild(info);
@@ -678,7 +791,9 @@ function renderArtworkItemsList() {
     card.appendChild(topRow);
     card.appendChild(yearsRow);
     card.addEventListener('click', () => {
-      if (item.id !== activeArtworkId) {
+      if (item.id === activeArtworkId) {
+        deselectArtworkItem();
+      } else {
         selectArtworkItem(item.id, true);
       }
     });
@@ -802,6 +917,29 @@ function renderDeployPlan() {
   }
 }
 
+function deselectArtworkItem() {
+  const prev = getActiveArtwork();
+  if (prev) {
+    prev.matrix = matrixStore.getMatrix();
+    prev.width = prev.matrix[0]?.length || prev.width;
+  }
+
+  activeArtworkId = null;
+  activePresetId = null;
+  pixelTextInput.value = '';
+
+  isSyncingMatrix = true;
+  matrixStore.reset(createEmptyMatrix(24), 'None selected');
+  isSyncingMatrix = false;
+
+  syncSidebarToActiveArtwork();
+  syncSourceControlsToActiveArtwork();
+  renderArtworkItemsList();
+  renderYearSelector();
+  renderDeployPlan();
+  renderCurrentView(matrixStore.getMatrix());
+}
+
 async function selectArtworkItem(id: string, syncPreviewYear: boolean = true) {
   const prev = getActiveArtwork();
   if (prev) {
@@ -811,6 +949,10 @@ async function selectArtworkItem(id: string, syncPreviewYear: boolean = true) {
 
   activeArtworkId = id;
   const next = getActiveArtwork();
+  if (!next) {
+    deselectArtworkItem();
+    return;
+  }
 
   if (syncPreviewYear && next.years.size > 0 && !next.years.has(activePreviewYear)) {
     const sorted = Array.from(next.years).sort((a, b) => b - a);
@@ -822,6 +964,7 @@ async function selectArtworkItem(id: string, syncPreviewYear: boolean = true) {
   isSyncingMatrix = false;
 
   syncSidebarToActiveArtwork();
+  syncSourceControlsToActiveArtwork();
   renderArtworkItemsList();
   renderYearSelector();
   renderDeployPlan();
@@ -830,9 +973,6 @@ async function selectArtworkItem(id: string, syncPreviewYear: boolean = true) {
 }
 
 async function deleteArtworkItem(id: string) {
-  if (artworkItems.length <= 1) {
-    return;
-  }
   const index = artworkItems.findIndex((item) => item.id === id);
   if (index === -1) {
     return;
@@ -844,8 +984,12 @@ async function deleteArtworkItem(id: string) {
   artworkItems.splice(index, 1);
 
   if (activeArtworkId === id) {
-    const fallback = artworkItems[Math.max(0, index - 1)];
-    await selectArtworkItem(fallback.id, true);
+    if (artworkItems.length === 0) {
+      deselectArtworkItem();
+    } else {
+      const fallback = artworkItems[Math.max(0, index - 1)];
+      await selectArtworkItem(fallback.id, true);
+    }
   } else {
     renderArtworkItemsList();
     renderYearSelector();
@@ -856,7 +1000,7 @@ async function deleteArtworkItem(id: string) {
 
 function reprocessCurrentImage(customWidth?: number, isManualThresholdChange?: boolean) {
   const item = getActiveArtwork();
-  if (!item.image) {
+  if (!item || !item.image) {
     return;
   }
   const result = processImageToMatrix(item.image, {
@@ -877,7 +1021,8 @@ function reprocessCurrentImage(customWidth?: number, isManualThresholdChange?: b
 }
 
 function applyMatrixToActiveArtwork(matrix: ContributionLevel[][], label?: string) {
-  const item = getActiveArtwork();
+  hasUserEditedStudio = true;
+  const item = ensureActiveArtwork();
   if (item.imageThumbUrl) {
     URL.revokeObjectURL(item.imageThumbUrl);
   }
@@ -900,19 +1045,30 @@ function applyMatrixToActiveArtwork(matrix: ContributionLevel[][], label?: strin
   renderCurrentView(matrixStore.getMatrix());
 }
 
+function clearActiveArtworkContent() {
+  const item = getActiveArtwork();
+  activePresetId = null;
+  syncPresetSelection();
+  syncQuickWordPills();
+  if (!item) {
+    return;
+  }
+  clearArtworkImage(item.id);
+}
+
 function applyLivePixelText() {
   const text = pixelTextInput.value.trim();
   if (!text) {
-    syncQuickWordPills();
+    clearActiveArtworkContent();
     return;
   }
   activePresetId = null;
   syncPresetSelection();
-  syncQuickWordPills();
   const activeBrush = matrixStore.getActiveBrush();
   const shade: ContributionLevel = activeBrush > 0 ? activeBrush : 4;
   const matrix = renderTextToMatrix(text, { shade, spacing: activeTextSpacing, maxWidth: 53 });
   applyMatrixToActiveArtwork(matrix, text.toUpperCase());
+  syncQuickWordPills();
 }
 
 function getFilteredPresets(): StarterPreset[] {
@@ -958,7 +1114,13 @@ function syncPresetSelection() {
 }
 
 function applyPreset(preset: StarterPreset) {
+  if (activePresetId === preset.id) {
+    pixelTextInput.value = '';
+    clearActiveArtworkContent();
+    return;
+  }
   activePresetId = preset.id;
+  pixelTextInput.value = '';
   syncPresetSelection();
   syncQuickWordPills();
   applyMatrixToActiveArtwork(preset.matrix, preset.name);
@@ -1053,15 +1215,17 @@ function renderPresetGallery() {
   presetGallery.appendChild(fragment);
 }
 
-async function handleFileUpload(file: File, targetId: string = activeArtworkId) {
+async function handleFileUpload(file: File, targetId: string | null = activeArtworkId) {
   try {
     const img = await loadImageFromFile(file);
-    const targetItem = artworkItems.find((a) => a.id === targetId) || getActiveArtwork();
+    const targetItem = (targetId ? artworkItems.find((a) => a.id === targetId) : null) || ensureActiveArtwork();
 
     if (targetItem.id !== activeArtworkId) {
       const prev = getActiveArtwork();
-      prev.matrix = matrixStore.getMatrix();
-      prev.width = prev.matrix[0]?.length || prev.width;
+      if (prev) {
+        prev.matrix = matrixStore.getMatrix();
+        prev.width = prev.matrix[0]?.length || prev.width;
+      }
       activeArtworkId = targetItem.id;
       if (targetItem.years.size > 0 && !targetItem.years.has(activePreviewYear)) {
         const sorted = Array.from(targetItem.years).sort((a, b) => b - a);
@@ -1137,15 +1301,22 @@ function setStepStatus(step: 'repo' | 'files' | 'dispatch', status: StepStatus, 
   }
 }
 
+let hasUserEditedStudio: boolean = false;
+
 function saveStudioDraft() {
+  if (!hasUserEditedStudio) {
+    return;
+  }
   try {
     const active = getActiveArtwork();
-    active.matrix = matrixStore.getMatrix();
-    active.width = active.matrix[0]?.length || active.width;
+    if (active) {
+      active.matrix = matrixStore.getMatrix();
+      active.width = active.matrix[0]?.length || active.width;
+    }
     const payload = {
       repoName: repoNameInput.value.trim() || 'gitstamp-art',
       activePreviewYear,
-      activeIndex: Math.max(0, artworkItems.findIndex((a) => a.id === activeArtworkId)),
+      activeIndex: activeArtworkId ? artworkItems.findIndex((a) => a.id === activeArtworkId) : -1,
       items: artworkItems.map((item) => ({
         name: item.name,
         mode: item.mode,
@@ -1399,66 +1570,59 @@ async function checkExistingUserRepo() {
       repoStatusBadge.classList.add('is-connected');
       btnOpenDeployPill.classList.add('is-connected');
 
-      const shouldLoad = await showConfirmDialog({
-        title: 'Load existing GitStamp art?',
-        message: `Found existing art configuration in @${currentUser.login}/${repoName}. Load it into the studio editor?`,
-        confirmLabel: 'Load Artwork',
-        cancelLabel: 'Keep Current'
-      });
+      const loadedItems: ArtworkItem[] = [];
+      artworkCounter = 1;
 
-      if (shouldLoad) {
-        const loadedItems: ArtworkItem[] = [];
-        artworkCounter = 1;
+      if (existing.config.patterns && Object.keys(existing.config.patterns).length > 0) {
+        const groupedByMatrix = new Map<string, { matrix: ContributionLevel[][]; years: number[] }>();
+        const yearsList = Array.isArray(existing.config.years) && existing.config.years.length > 0
+          ? existing.config.years
+          : Object.keys(existing.config.patterns).map(Number);
 
-        if (existing.config.patterns && Object.keys(existing.config.patterns).length > 0) {
-          const groupedByMatrix = new Map<string, { matrix: ContributionLevel[][]; years: number[] }>();
-          const yearsList = Array.isArray(existing.config.years) && existing.config.years.length > 0
-            ? existing.config.years
-            : Object.keys(existing.config.patterns).map(Number);
-
-          for (const yr of yearsList) {
-            const cfg = existing.config.patterns[String(yr)];
-            if (!cfg || !Array.isArray(cfg.matrix)) {
-              continue;
-            }
-            const key = JSON.stringify(cfg.matrix);
-            const entry = groupedByMatrix.get(key);
-            if (entry) {
-              entry.years.push(yr);
-            } else {
-              groupedByMatrix.set(key, { matrix: cfg.matrix, years: [yr] });
-            }
+        for (const yr of yearsList) {
+          const cfg = existing.config.patterns[String(yr)];
+          if (!cfg || !Array.isArray(cfg.matrix)) {
+            continue;
           }
-
-          for (const entry of groupedByMatrix.values()) {
-            const item = createArtworkItem(entry.years, undefined, entry.matrix);
-            item.mode = existing.config.mode === 'grayscale' ? 'grayscale' : 'bicolor';
-            loadedItems.push(item);
+          const key = JSON.stringify(cfg.matrix);
+          const entry = groupedByMatrix.get(key);
+          if (entry) {
+            entry.years.push(yr);
+          } else {
+            groupedByMatrix.set(key, { matrix: cfg.matrix, years: [yr] });
           }
-        } else if (existing.config.matrix) {
-          const yearsList = Array.isArray(existing.config.years) && existing.config.years.length > 0
-            ? existing.config.years
-            : [currentYear];
-          const item = createArtworkItem(yearsList, undefined, existing.config.matrix);
+        }
+
+        for (const entry of groupedByMatrix.values()) {
+          const matchedPreset = findMatchingPreset(entry.matrix);
+          const item = createArtworkItem(entry.years, matchedPreset?.name, entry.matrix);
           item.mode = existing.config.mode === 'grayscale' ? 'grayscale' : 'bicolor';
           loadedItems.push(item);
         }
+      } else if (existing.config.matrix) {
+        const yearsList = Array.isArray(existing.config.years) && existing.config.years.length > 0
+          ? existing.config.years
+          : [currentYear];
+        const matchedPreset = findMatchingPreset(existing.config.matrix);
+        const item = createArtworkItem(yearsList, matchedPreset?.name, existing.config.matrix);
+        item.mode = existing.config.mode === 'grayscale' ? 'grayscale' : 'bicolor';
+        loadedItems.push(item);
+      }
 
-        if (existing.config.flattenBackground !== undefined) {
-          flattenBackground = existing.config.flattenBackground;
-          settingFlattenBackground.checked = flattenBackground;
-        }
+      if (existing.config.flattenBackground !== undefined) {
+        flattenBackground = existing.config.flattenBackground;
+        settingFlattenBackground.checked = flattenBackground;
+      }
 
-        if (loadedItems.length > 0) {
-          for (const old of artworkItems) {
-            if (old.imageThumbUrl) {
-              URL.revokeObjectURL(old.imageThumbUrl);
-            }
+      if (loadedItems.length > 0) {
+        for (const old of artworkItems) {
+          if (old.imageThumbUrl) {
+            URL.revokeObjectURL(old.imageThumbUrl);
           }
-          artworkItems = loadedItems;
-          await selectArtworkItem(artworkItems[0].id, true);
-          showToast(`Loaded artwork from @${currentUser.login}/${repoName}`, 'success');
         }
+        artworkItems = loadedItems;
+        await selectArtworkItem(artworkItems[0].id, true);
+        showToast(`Loaded artwork from @${currentUser.login}/${repoName}`, 'success', 3000);
       }
     } else {
       repoStatusBadge.textContent = 'New Repo';
@@ -1550,7 +1714,8 @@ function updateAuthDisplay() {
 
 matrixStore.subscribe((matrix) => {
   if (!isSyncingMatrix) {
-    const item = getActiveArtwork();
+    hasUserEditedStudio = true;
+    const item = ensureActiveArtwork();
     const prevWidth = item.width;
     const prevName = item.name;
     const nextWidth = matrix[0]?.length || item.width;
@@ -1559,7 +1724,7 @@ matrixStore.subscribe((matrix) => {
     item.matrix = cloneMatrix(matrix);
     item.width = nextWidth;
     item.imageDims = item.image ? item.imageDims : `7 × ${item.width} cols`;
-    if (snapshotLabel && !item.image) {
+    if (snapshotLabel && snapshotLabel !== 'None selected' && !item.image) {
       item.name = snapshotLabel;
     }
 
@@ -1657,6 +1822,10 @@ shortcutsModalBackdrop.addEventListener('click', (e) => {
   }
 });
 
+btnDeselectArtwork?.addEventListener('click', () => {
+  deselectArtworkItem();
+});
+
 btnAddArtwork.addEventListener('click', async () => {
   const unassignedYear = availableYears.find((yr) => !getArtworkForYear(yr));
   const newItem = createArtworkItem(unassignedYear !== undefined ? [unassignedYear] : []);
@@ -1664,7 +1833,7 @@ btnAddArtwork.addEventListener('click', async () => {
   await selectArtworkItem(newItem.id, true);
 });
 
-imageDropzone.addEventListener('click', () => triggerUploadForArtwork(activeArtworkId));
+imageDropzone.addEventListener('click', () => triggerUploadForArtwork(ensureActiveArtwork().id));
 imageDropzone.addEventListener('dragover', (e) => {
   e.preventDefault();
   imageDropzone.classList.add('dragover');
@@ -1688,6 +1857,11 @@ pixelTextInput.addEventListener('input', () => {
 quickWordsRow.addEventListener('click', (e) => {
   const target = (e.target as HTMLElement).closest<HTMLButtonElement>('.word-pill');
   if (!target?.dataset.word) {
+    return;
+  }
+  if (target.classList.contains('is-selected')) {
+    pixelTextInput.value = '';
+    clearActiveArtworkContent();
     return;
   }
   pixelTextInput.value = target.dataset.word;
@@ -1743,12 +1917,12 @@ fileInput.addEventListener('change', () => {
 
 btnExportJson.addEventListener('click', () => {
   const item = getActiveArtwork();
-  const json = serializeArtMatrix(matrixStore.getMatrix(), item.name);
+  const json = serializeArtMatrix(matrixStore.getMatrix(), item?.name || 'gitstamp-art');
   const blob = new Blob([json], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
-  link.download = `${item.name.toLowerCase().replace(/[^a-z0-9-_]+/g, '-') || 'gitstamp-art'}.json`;
+  link.download = `${(item?.name || 'gitstamp-art').toLowerCase().replace(/[^a-z0-9-_]+/g, '-') || 'gitstamp-art'}.json`;
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);
@@ -1955,7 +2129,9 @@ btnDeploy.addEventListener('click', async () => {
   }
 
   const activeItem = getActiveArtwork();
-  activeItem.matrix = matrixStore.getMatrix();
+  if (activeItem) {
+    activeItem.matrix = matrixStore.getMatrix();
+  }
 
   const sortedYears = getAllAssignedYears();
   if (sortedYears.length === 0) {
@@ -1974,7 +2150,7 @@ btnDeploy.addEventListener('click', async () => {
       sortedYears,
       currentYear,
       getArtworkForYear,
-      fallbackMatrix: activeItem.matrix,
+      fallbackMatrix: activeItem ? activeItem.matrix : matrixStore.getMatrix(),
       flattenBackground
     });
 
@@ -2108,6 +2284,7 @@ async function init() {
   }
   switchSourceTab(activeSourceTab);
   syncSidebarToActiveArtwork();
+  syncSourceControlsToActiveArtwork();
   renderArtworkItemsList();
   renderPresetCategoryBar();
   renderPresetGallery();

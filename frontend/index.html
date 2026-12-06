@@ -317,15 +317,20 @@
               <div class="artworks-tray-meta">
                 <span class="artworks-tray-title">Artworks &amp; Years</span>
                 <span class="artworks-tray-count" id="artworks-tray-count">1</span>
-                <span class="artworks-tray-hint">Click years on any card to stamp multiple years with different designs</span>
+                <span class="artworks-tray-hint">Click a card to select or unselect, or toggle years below each design</span>
               </div>
-              <button type="button" class="btn btn-surface btn-sm btn-add-artwork-inline" id="btn-add-artwork" title="Add another artwork design for another year">
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <path d="M12 5v14"></path>
-                  <path d="M5 12h14"></path>
-                </svg>
-                <span>Add Artwork</span>
-              </button>
+              <div class="artworks-tray-actions">
+                <button type="button" class="btn btn-ghost btn-sm" id="btn-deselect-artwork" title="Unselect active artwork">
+                  Unselect
+                </button>
+                <button type="button" class="btn btn-surface btn-sm btn-add-artwork-inline" id="btn-add-artwork" title="Add another artwork design for another year">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M12 5v14"></path>
+                    <path d="M5 12h14"></path>
+                  </svg>
+                  <span>Add Artwork</span>
+                </button>
+              </div>
             </div>
             <div class="layers-dock-row">
               <div class="artwork-items-list" id="artwork-items-list"></div>
