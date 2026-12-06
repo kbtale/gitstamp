@@ -14,7 +14,7 @@ export interface PreviewRenderParams {
   elements: PreviewElements;
   matrix: ContributionLevel[][];
   matrixStore: MatrixStore;
-  activeItem: ArtworkItem;
+  activeItem: ArtworkItem | null;
   previewOwner: ArtworkItem | undefined;
   activePreviewYear: number;
   currentYear: number;
@@ -99,7 +99,7 @@ export function renderContributionPreview(params: PreviewRenderParams): void {
   } = elements;
 
   const displayMatrix = viewMode === 'profile'
-    ? (previewOwner ? (previewOwner.id === activeItem.id ? matrix : previewOwner.matrix) : matrix)
+    ? (previewOwner ? (activeItem && previewOwner.id === activeItem.id ? matrix : previewOwner.matrix) : matrix)
     : matrix;
   const artHeight = 7;
   const artWidth = displayMatrix[0]?.length || 0;
@@ -114,7 +114,7 @@ export function renderContributionPreview(params: PreviewRenderParams): void {
 
   if (viewMode === 'profile') {
     const isYearAssigned = Boolean(previewOwner);
-    const canPaintDirectly = Boolean(previewOwner && previewOwner.id === activeItem.id);
+    const canPaintDirectly = Boolean(activeItem && previewOwner && previewOwner.id === activeItem.id);
 
     graphPreviewContainer.classList.remove('editor-mode-wrapper');
     graphPreviewContainer.classList.toggle('highlight-bounds', highlightBounds && isYearAssigned);
@@ -147,7 +147,7 @@ export function renderContributionPreview(params: PreviewRenderParams): void {
         cell.dataset.col = String(c);
         cell.setAttribute('role', 'gridcell');
 
-        if (isArtworkCol && canPaintDirectly) {
+        if (isArtworkCol && canPaintDirectly && activeItem) {
           cell.title = rawBgLevel > 0
             ? `${activeItem.name} [Row ${r + 1}, Col ${artCol + 1}]: Art L${artLevel} · Profile L${rawBgLevel}`
             : `${activeItem.name} [Row ${r + 1}, Col ${artCol + 1}]: Level ${artLevel}`;
@@ -227,6 +227,8 @@ export function renderContributionPreview(params: PreviewRenderParams): void {
   }
 
   contributionMatrix.appendChild(fragment);
-  graphDimensionsDisplay.textContent = `Editor · ${activeItem.name} · 7 × ${artWidth} (${7 * artWidth} cells)`;
+  graphDimensionsDisplay.textContent = activeItem
+    ? `Editor · ${activeItem.name} · 7 × ${artWidth} (${7 * artWidth} cells)`
+    : `Editor · None selected · 7 × ${artWidth}`;
   profileTotalCommits.textContent = `${totalCommits.toLocaleString()} ${commitsLabel}`;
 }

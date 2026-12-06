@@ -1945,8 +1945,29 @@ input:focus-visible {
   color: var(--color-text-muted);
 }
 
+.artworks-tray-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.artworks-tray-actions [hidden] {
+  display: none;
+}
+
 .btn-add-artwork-inline {
   gap: 0.35rem;
+}
+
+.artworks-empty-state {
+  grid-column: 1 / -1;
+  padding: 0.9rem 1rem;
+  border-radius: var(--radius-md);
+  border: 1px dashed var(--color-border-strong);
+  background-color: rgba(255, 255, 255, 0.015);
+  color: var(--color-text-muted);
+  font-size: 0.78rem;
+  text-align: center;
 }
 
 .layers-dock-row {
