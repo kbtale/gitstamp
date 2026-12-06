@@ -49,7 +49,7 @@ const DEFAULT_CLIENT_ID = (import.meta as any).env?.VITE_GITHUB_APP_CLIENT_ID ||
 const DEFAULT_APP_SLUG = (import.meta as any).env?.VITE_GITHUB_APP_SLUG || 'gitstamp-art';
 const STUDIO_DRAFT_KEY = 'gitstamp_studio_draft_v1';
 
-type SourceTab = 'text' | 'presets' | 'image' | 'layers';
+type SourceTab = 'text' | 'presets' | 'image';
 
 let activeClientId: string = DEFAULT_CLIENT_ID;
 let activeAppSlug: string = DEFAULT_APP_SLUG;
@@ -90,6 +90,7 @@ const optInStarRepo = document.getElementById('opt-in-star-repo') as HTMLInputEl
 
 const btnAddArtwork = document.getElementById('btn-add-artwork') as HTMLButtonElement;
 const artworkItemsList = document.getElementById('artwork-items-list') as HTMLElement;
+const artworksTrayCount = document.getElementById('artworks-tray-count') as HTMLElement;
 const fileInput = document.getElementById('file-input') as HTMLInputElement;
 const imageDropzone = document.getElementById('image-dropzone') as HTMLButtonElement;
 const dropzoneTitle = document.getElementById('dropzone-title') as HTMLElement;
@@ -100,7 +101,6 @@ const sourceTabsContainer = document.getElementById('source-tabs-container') as 
 const tabPanelText = document.getElementById('tab-panel-text') as HTMLElement;
 const tabPanelPresets = document.getElementById('tab-panel-presets') as HTMLElement;
 const tabPanelImage = document.getElementById('tab-panel-image') as HTMLElement;
-const tabPanelLayers = document.getElementById('tab-panel-layers') as HTMLElement;
 const textSpacingContainer = document.getElementById('text-spacing-container') as HTMLElement;
 const quickWordsRow = document.getElementById('quick-words-row') as HTMLElement;
 const pixelTextInput = document.getElementById('pixel-text-input') as HTMLInputElement;
@@ -188,6 +188,7 @@ let artworkCounter = 1;
 const yearContributionsCache: Map<number, { matrix: ContributionLevel[][]; totalContributions: number; dayCounts?: number[] }> = new Map();
 
 const UPLOAD_ICON_SVG = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>';
+const CLOSE_ICON_SVG = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"></path><path d="m6 6 12 12"></path></svg>';
 
 function createEmptyMatrix(width: number = 24): ContributionLevel[][] {
   return Array.from({ length: 7 }, () => new Array<ContributionLevel>(width).fill(0));
@@ -266,7 +267,6 @@ function switchSourceTab(tab: SourceTab) {
   tabPanelText.hidden = tab !== 'text';
   tabPanelPresets.hidden = tab !== 'presets';
   tabPanelImage.hidden = tab !== 'image';
-  tabPanelLayers.hidden = tab !== 'layers';
 }
 
 function syncQuickWordPills() {
@@ -283,8 +283,7 @@ const sourceTabsControl = createSegmentedControl<SourceTab>({
   options: [
     { label: 'Text', value: 'text' },
     { label: `Presets (${STARTER_PRESETS.length})`, value: 'presets' },
-    { label: 'Image', value: 'image' },
-    { label: `Layers (${artworkItems.length})`, value: 'layers' }
+    { label: 'Image', value: 'image' }
   ],
   initialValue: activeSourceTab,
   onChange: (tab) => {
@@ -531,7 +530,9 @@ function clearArtworkImage(id: string) {
 }
 
 function renderArtworkItemsList() {
-  sourceTabsControl.setOptionLabel('layers', `Layers (${artworkItems.length})`);
+  if (artworksTrayCount) {
+    artworksTrayCount.textContent = String(artworkItems.length);
+  }
   if (!artworkItemsList) {
     return;
   }
@@ -603,7 +604,7 @@ function renderArtworkItemsList() {
       deleteBtn.className = 'btn-artwork-action danger';
       deleteBtn.setAttribute('aria-label', `Remove ${item.name}`);
       deleteBtn.title = `Remove ${item.name}`;
-      deleteBtn.textContent = '×';
+      deleteBtn.innerHTML = CLOSE_ICON_SVG;
       deleteBtn.addEventListener('click', (e) => {
         e.stopPropagation();
         deleteArtworkItem(item.id);
@@ -615,7 +616,7 @@ function renderArtworkItemsList() {
       clearBtn.className = 'btn-artwork-action danger';
       clearBtn.setAttribute('aria-label', 'Remove image');
       clearBtn.title = 'Remove image';
-      clearBtn.textContent = '×';
+      clearBtn.innerHTML = CLOSE_ICON_SVG;
       clearBtn.addEventListener('click', (e) => {
         e.stopPropagation();
         clearArtworkImage(item.id);
