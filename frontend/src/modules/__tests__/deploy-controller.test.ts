@@ -120,7 +120,7 @@ describe('deploy-controller payload builders', () => {
         user: mockUser,
         repoName: 'personal-app',
         currentYear: 2026,
-        webAppUrl: 'https://gitstamp.vercel.app',
+        webAppUrl: 'https://gitstamp.carlosblog.com',
         callbacks: { onStep: vi.fn() }
       })
     ).rejects.toThrow('no art.json found');
@@ -159,7 +159,7 @@ describe('deploy-controller payload builders', () => {
       user: mockUser,
       repoName: 'gitstamp-art',
       currentYear: 2026,
-      webAppUrl: 'https://gitstamp.vercel.app',
+      webAppUrl: 'https://gitstamp.carlosblog.com',
       callbacks: { onStep: vi.fn() }
     });
 
@@ -211,7 +211,7 @@ describe('deploy-controller payload builders', () => {
       user: mockUser,
       repoName: 'gitstamp-art',
       artData,
-      webAppUrl: 'https://gitstamp.vercel.app',
+      webAppUrl: 'https://gitstamp.carlosblog.com',
       callbacks: { onStep: vi.fn() }
     });
 
@@ -240,7 +240,7 @@ describe('deploy-controller payload builders', () => {
         years: [2026],
         patterns: { '2026': { type: 'rolling', matrix } }
       },
-      webAppUrl: 'https://gitstamp.vercel.app',
+      webAppUrl: 'https://gitstamp.carlosblog.com',
       starSourceRepo: true,
       callbacks: { onStep: vi.fn() }
     });

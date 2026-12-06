@@ -8,7 +8,7 @@ describe('generateReadme', () => {
   );
 
   it('sells GitStamp with CTA, AI agent prompt, and detailed How It Works without Artwork Preview', () => {
-    const md = generateReadme(sampleMatrix, 'kbtale', 'https://gitstamp.vercel.app/?foo=bar', [2026, 2025], {
+    const md = generateReadme(sampleMatrix, 'kbtale', 'https://gitstamp.carlosblog.com/?foo=bar', [2026, 2025], {
       repoName: 'my-art-repo',
       includeRollingSchedule: true
     });
@@ -23,7 +23,7 @@ describe('generateReadme', () => {
     expect(md).toContain('300+ starter presets');
     expect(md).toContain('@kbtale');
     expect(md).toContain('2026, 2025');
-    expect(md).toContain('https://gitstamp.vercel.app');
+    expect(md).toContain('https://gitstamp.carlosblog.com');
     expect(md).not.toContain('?foo=bar');
     expect(md).toContain('Want to Create Your Own');
     expect(md).toContain('Tell Your AI Agent');
@@ -33,7 +33,7 @@ describe('generateReadme', () => {
 
   it('falls back to production URL when deployed from localhost', () => {
     const md = generateReadme(sampleMatrix, 'kbtale', 'http://localhost:5173/', [2026]);
-    expect(md).toContain('https://gitstamp.vercel.app');
+    expect(md).toContain('https://gitstamp.carlosblog.com');
     expect(md).not.toContain('localhost');
   });
 
