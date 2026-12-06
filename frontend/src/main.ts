@@ -919,7 +919,6 @@ function applyPreset(preset: StarterPreset) {
   syncPresetSelection();
   syncQuickWordPills();
   applyMatrixToActiveArtwork(preset.matrix, preset.name);
-  showToast(`Loaded "${preset.name}" preset`, 'info', 2000);
 }
 
 function renderPresetCategoryBar() {
