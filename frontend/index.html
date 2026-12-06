@@ -4,7 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#06080b" />
-  <title>GitStamp: GitHub Contribution Graph Art Studio</title>
+  <title>GitStamp: Turn Your GitHub Graph Into Living Pixel Art</title>
+  <meta name="description" content="Turn pixel text, starter presets, or any logo into self-centering GitHub contribution graph art in one isolated repo. Preview on your real graph and unstamp in one click." />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
@@ -15,7 +16,7 @@
 
   <header class="instrument-header">
     <div class="header-left">
-      <a href="./" class="brand" aria-label="GitStamp home">
+      <a href="#studio-main" class="brand" aria-label="GitStamp home">
         <span class="brand-icon" aria-hidden="true">
           <svg width="24" height="24" viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg">
             <rect width="100" height="100" rx="22" fill="#0d1117" stroke="rgba(57,211,83,0.45)" stroke-width="5"/>
@@ -34,67 +35,12 @@
       </button>
     </div>
 
-    <div class="header-center">
-      <div class="toolbar-capsule" role="toolbar" aria-label="Canvas tools">
-        <div id="brush-palette-container"></div>
-        <span class="tools-divider" aria-hidden="true"></span>
-        <div class="tools-group" role="group" aria-label="Transform pixels">
-          <button type="button" class="icon-tool-btn" id="btn-nudge-left" aria-label="Nudge left" title="Nudge left (Left Arrow)">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
-          </button>
-          <button type="button" class="icon-tool-btn" id="btn-nudge-up" aria-label="Nudge up" title="Nudge up (Up Arrow)">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m18 15-6-6-6 6"/></svg>
-          </button>
-          <button type="button" class="icon-tool-btn" id="btn-nudge-down" aria-label="Nudge down" title="Nudge down (Down Arrow)">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
-          </button>
-          <button type="button" class="icon-tool-btn" id="btn-nudge-right" aria-label="Nudge right" title="Nudge right (Right Arrow)">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
-          </button>
-          <button type="button" class="icon-tool-btn" id="btn-flip-h" aria-label="Flip horizontally" title="Flip horizontally (H)">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v18"/><path d="m8 7-5 5 5 5V7Z"/><path d="m16 7 5 5-5 5V7Z"/></svg>
-          </button>
-          <button type="button" class="icon-tool-btn" id="btn-flip-v" aria-label="Flip vertically" title="Flip vertically (V)">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h18"/><path d="m7 8 5-5 5 5H7Z"/><path d="m7 16 5 5 5-5H7Z"/></svg>
-          </button>
-          <button type="button" class="icon-tool-btn" id="btn-invert-grid" aria-label="Invert shades" title="Invert shades (I)">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3v18"/><path d="M12 3a9 9 0 0 1 0 18Z" fill="currentColor"/></svg>
-          </button>
-          <button type="button" class="icon-tool-btn" id="btn-clear-grid" aria-label="Clear grid" title="Clear grid">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/></svg>
-          </button>
-        </div>
-        <span class="tools-divider" aria-hidden="true"></span>
-        <div class="tools-group" role="group" aria-label="History">
-          <button type="button" class="icon-tool-btn" id="btn-undo-grid" aria-label="Undo" title="Undo (Ctrl+Z)" disabled>
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/></svg>
-          </button>
-          <button type="button" class="icon-tool-btn" id="btn-redo-grid" aria-label="Redo" title="Redo (Ctrl+Y)" disabled>
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 7v6h-6"/><path d="M3 17a9 9 0 0 1 9-9 9 9 0 0 1 6 2.3L21 13"/></svg>
-          </button>
-        </div>
-        <span class="tools-divider" aria-hidden="true"></span>
-        <div class="view-controls">
-          <div id="view-mode-container" aria-label="Preview view mode"></div>
-          <button type="button" class="icon-tool-btn theme-toggle-btn" id="btn-theme-toggle" title="Toggle GitHub Light/Dark preview (L)" aria-label="Toggle GitHub Light/Dark preview">
-            <svg class="sun-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <circle cx="12" cy="12" r="4"></circle>
-              <line x1="12" y1="2" x2="12" y2="4"></line>
-              <line x1="12" y1="20" x2="12" y2="22"></line>
-              <line x1="4.93" y1="4.93" x2="6.34" y2="6.34"></line>
-              <line x1="17.66" y1="17.66" x2="19.07" y2="19.07"></line>
-              <line x1="2" y1="12" x2="4" y2="12"></line>
-              <line x1="20" y1="12" x2="22" y2="12"></line>
-              <line x1="6.34" y1="17.66" x2="4.93" y2="19.07"></line>
-              <line x1="19.07" y1="4.93" x2="17.66" y2="6.34"></line>
-            </svg>
-            <svg class="moon-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
-            </svg>
-          </button>
-        </div>
-      </div>
-    </div>
+    <nav class="header-nav" aria-label="Primary navigation">
+      <a href="#studio-main" class="nav-link is-active" data-nav-section="studio-main">Studio</a>
+      <a href="#how-it-works" class="nav-link" data-nav-section="how-it-works">How It Works</a>
+      <a href="#architecture" class="nav-link" data-nav-section="architecture">Architecture</a>
+      <a href="#agent" class="nav-link" data-nav-section="agent">Agent</a>
+    </nav>
 
     <div class="header-actions">
       <a href="https://github.com/kbtale/gitstamp" target="_blank" rel="noopener noreferrer" class="btn btn-surface btn-sm repo-btn" aria-label="Star GitStamp on GitHub" title="Star GitStamp on GitHub">
@@ -117,14 +63,98 @@
     </div>
   </header>
 
-  <main class="studio-shell" id="studio-main">
-    <h1 class="sr-only">GitStamp: GitHub Contribution Graph Art Studio</h1>
-
-    <section class="studio-stage" aria-label="Contribution graph studio">
+  <main class="page-shell">
+    <section class="hero-studio-section" id="studio-main" aria-label="GitStamp Studio">
       <div class="stage-column">
-        <div class="stage-telemetry">
-          <span class="telemetry-primary" id="graph-dimensions-display">GITSTAMP · 7 × 45 (2026)</span>
-          <span class="telemetry-secondary" id="active-cells-stat">116 active cells</span>
+        <div class="hero-intro">
+          <p class="hero-eyebrow">GITHUB CONTRIBUTION GRAPH ART STUDIO</p>
+          <h1 class="hero-headline">Turn your GitHub graph into living pixel art.</h1>
+          <p class="hero-subcopy">
+            Type text, pick a preset, or drop a logo. Auto-centers weekly in one isolated repo. Unstamp in one click.
+          </p>
+          <div class="hero-stepper" role="group" aria-label="Quick start steps">
+            <button type="button" class="step-pill" id="btn-step-design">
+              <span class="step-num">01</span>
+              <span>Design below</span>
+            </button>
+            <span class="step-arrow" aria-hidden="true">-></span>
+            <button type="button" class="step-pill" id="btn-step-preview">
+              <span class="step-num">02</span>
+              <span>Preview on your graph</span>
+            </button>
+            <span class="step-arrow" aria-hidden="true">-></span>
+            <button type="button" class="step-pill" id="btn-step-deploy">
+              <span class="step-num">03</span>
+              <span>Deploy or Unstamp</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="studio-instrument-bar">
+          <div class="telemetry-stack">
+            <span class="telemetry-primary" id="graph-dimensions-display">GITSTAMP · 7 × 45 · 2026</span>
+            <span class="telemetry-secondary" id="active-cells-stat">116 active cells · 580 contributions</span>
+          </div>
+
+          <div class="toolbar-capsule" role="toolbar" aria-label="Canvas tools">
+            <div id="brush-palette-container"></div>
+            <span class="tools-divider" aria-hidden="true"></span>
+            <div class="tools-group" role="group" aria-label="Transform pixels">
+              <button type="button" class="icon-tool-btn" id="btn-nudge-left" aria-label="Nudge left" title="Nudge left (Left Arrow)">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+              </button>
+              <button type="button" class="icon-tool-btn" id="btn-nudge-up" aria-label="Nudge up" title="Nudge up (Up Arrow)">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m18 15-6-6-6 6"/></svg>
+              </button>
+              <button type="button" class="icon-tool-btn" id="btn-nudge-down" aria-label="Nudge down" title="Nudge down (Down Arrow)">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+              </button>
+              <button type="button" class="icon-tool-btn" id="btn-nudge-right" aria-label="Nudge right" title="Nudge right (Right Arrow)">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
+              </button>
+              <button type="button" class="icon-tool-btn" id="btn-flip-h" aria-label="Flip horizontally" title="Flip horizontally (H)">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v18"/><path d="m8 7-5 5 5 5V7Z"/><path d="m16 7 5 5-5 5V7Z"/></svg>
+              </button>
+              <button type="button" class="icon-tool-btn" id="btn-flip-v" aria-label="Flip vertically" title="Flip vertically (V)">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h18"/><path d="m7 8 5-5 5 5H7Z"/><path d="m7 16 5 5 5-5H7Z"/></svg>
+              </button>
+              <button type="button" class="icon-tool-btn" id="btn-invert-grid" aria-label="Invert shades" title="Invert shades (I)">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3v18"/><path d="M12 3a9 9 0 0 1 0 18Z" fill="currentColor"/></svg>
+              </button>
+              <button type="button" class="icon-tool-btn" id="btn-clear-grid" aria-label="Clear grid" title="Clear grid">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/></svg>
+              </button>
+            </div>
+            <span class="tools-divider" aria-hidden="true"></span>
+            <div class="tools-group" role="group" aria-label="History">
+              <button type="button" class="icon-tool-btn" id="btn-undo-grid" aria-label="Undo" title="Undo (Ctrl+Z)" disabled>
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/></svg>
+              </button>
+              <button type="button" class="icon-tool-btn" id="btn-redo-grid" aria-label="Redo" title="Redo (Ctrl+Y)" disabled>
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 7v6h-6"/><path d="M3 17a9 9 0 0 1 9-9 9 9 0 0 1 6 2.3L21 13"/></svg>
+              </button>
+            </div>
+            <span class="tools-divider" aria-hidden="true"></span>
+            <div class="view-controls">
+              <div id="view-mode-container" aria-label="Preview view mode"></div>
+              <button type="button" class="icon-tool-btn theme-toggle-btn" id="btn-theme-toggle" title="Toggle GitHub Light/Dark preview (L)" aria-label="Toggle GitHub Light/Dark preview">
+                <svg class="sun-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <circle cx="12" cy="12" r="4"></circle>
+                  <line x1="12" y1="2" x2="12" y2="4"></line>
+                  <line x1="12" y1="20" x2="12" y2="22"></line>
+                  <line x1="4.93" y1="4.93" x2="6.34" y2="6.34"></line>
+                  <line x1="17.66" y1="17.66" x2="19.07" y2="19.07"></line>
+                  <line x1="2" y1="12" x2="4" y2="12"></line>
+                  <line x1="20" y1="12" x2="22" y2="12"></line>
+                  <line x1="6.34" y1="17.66" x2="4.93" y2="19.07"></line>
+                  <line x1="19.07" y1="4.93" x2="17.66" y2="6.34"></line>
+                </svg>
+                <svg class="moon-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+                </svg>
+              </button>
+            </div>
+          </div>
         </div>
 
         <div class="monument-card" id="graph-preview-container" data-graph-theme="dark">
@@ -267,32 +297,218 @@
             </div>
           </div>
         </section>
+
+        <div class="hero-scroll-cue">
+          <a href="#how-it-works" class="scroll-cue-link">
+            <span aria-hidden="true">↓</span>
+            <span>How weekly self-centering &amp; one-click removal work</span>
+          </a>
+        </div>
       </div>
     </section>
 
-    <footer class="stage-statusbar">
-      <div class="statusbar-left">
-        <span class="kbd-hint"><kbd>0</kbd>-<kbd>4</kbd> Brush</span>
-        <span class="status-sep" aria-hidden="true">·</span>
-        <span class="kbd-hint"><kbd>Arrows</kbd> Nudge</span>
-        <span class="status-sep" aria-hidden="true">·</span>
-        <span class="kbd-hint"><kbd>H</kbd>/<kbd>V</kbd> Flip</span>
-        <span class="status-sep" aria-hidden="true">·</span>
-        <span class="kbd-hint"><kbd>D</kbd> Deploy</span>
-        <span class="status-sep" aria-hidden="true">·</span>
-        <button type="button" class="statusbar-shortcut-trigger" id="btn-status-shortcuts">
-          <kbd>?</kbd> Shortcuts
-        </button>
+    <section class="editorial-section" id="how-it-works" aria-labelledby="how-heading">
+      <div class="editorial-container">
+        <div class="editorial-head">
+          <p class="section-eyebrow-mono">01 / WORKFLOW</p>
+          <h2 class="editorial-title" id="how-heading">Three steps from blank grid to live profile.</h2>
+          <p class="editorial-lead">
+            No local scripts, no personal access tokens to paste, and no hand-edited git timestamps. Everything runs transparently inside GitHub.
+          </p>
+        </div>
+
+        <div class="workflow-grid">
+          <article class="workflow-card">
+            <div class="workflow-visual" aria-hidden="true">
+              <div class="mini-visual-pixels">
+                <span class="mv-px on"></span><span class="mv-px on"></span><span class="mv-px on"></span><span class="mv-px"></span><span class="mv-px on"></span><span class="mv-px on"></span><span class="mv-px on"></span>
+                <span class="mv-px on"></span><span class="mv-px"></span><span class="mv-px"></span><span class="mv-px"></span><span class="mv-px"></span><span class="mv-px on"></span><span class="mv-px"></span>
+                <span class="mv-px on"></span><span class="mv-px"></span><span class="mv-px on"></span><span class="mv-px"></span><span class="mv-px"></span><span class="mv-px on"></span><span class="mv-px"></span>
+                <span class="mv-px on"></span><span class="mv-px on"></span><span class="mv-px on"></span><span class="mv-px"></span><span class="mv-px on"></span><span class="mv-px on"></span><span class="mv-px on"></span>
+              </div>
+              <span class="mini-visual-tag">5x7 Text · 9 Presets · Otsu SVG/PNG</span>
+            </div>
+            <div class="workflow-num">01</div>
+            <h3 class="workflow-title">Compose directly in the grid</h3>
+            <p class="workflow-body">
+              Type a word or handle in 5x7 pixel type, pick a starter preset, or drop a logo. GitStamp auto-detects polarity, Otsu thresholds, and 5-level shading, and lets you paint or nudge any cell directly.
+            </p>
+          </article>
+
+          <article class="workflow-card">
+            <div class="workflow-visual" aria-hidden="true">
+              <div class="mini-visual-bars">
+                <span class="mv-bar l1" style="height: 24%;"></span>
+                <span class="mv-bar l1" style="height: 30%;"></span>
+                <span class="mv-bar l2" style="height: 52%;"></span>
+                <span class="mv-bar l3" style="height: 76%;"></span>
+                <span class="mv-bar l4" style="height: 100%;"></span>
+                <span class="mv-bar l4" style="height: 100%;"></span>
+                <span class="mv-bar l3" style="height: 76%;"></span>
+                <span class="mv-bar l2" style="height: 48%;"></span>
+                <span class="mv-bar l1" style="height: 26%;"></span>
+              </div>
+              <span class="mini-visual-tag">GraphQL Quartile Calibration</span>
+            </div>
+            <div class="workflow-num">02</div>
+            <h3 class="workflow-title">Preview on your real graph</h3>
+            <p class="workflow-body">
+              Sign in with GitHub PKCE OAuth to blend your design onto your actual contribution calendar across current and past years. Background flattening keeps noisy commit days subtle so your art pops cleanly.
+            </p>
+          </article>
+
+          <article class="workflow-card">
+            <div class="workflow-visual" aria-hidden="true">
+              <div class="mini-visual-cron">
+                <span class="cron-dot"></span>
+                <span class="cron-line"></span>
+                <span class="cron-chip">SUN 01:00 UTC</span>
+                <span class="cron-line"></span>
+                <span class="cron-dot active"></span>
+              </div>
+              <span class="mini-visual-tag">Weekly Auto-Center · 1-Click Unstamp</span>
+            </div>
+            <div class="workflow-num">03</div>
+            <h3 class="workflow-title">Deploy once, stay centered</h3>
+            <p class="workflow-body">
+              GitStamp provisions one public repo with a scheduled GitHub Action that re-centers the rolling 53-week window every Sunday. Want a clean profile later? Unstamp deletes the art repo in one click.
+            </p>
+          </article>
+        </div>
       </div>
-      <div class="statusbar-links">
-        <a href="https://github.com/kbtale" target="_blank" rel="noopener noreferrer">@kbtale</a>
-        <span class="status-sep" aria-hidden="true">·</span>
-        <a href="https://github.com/kbtale/gitstamp" target="_blank" rel="noopener noreferrer">Source</a>
-        <span class="status-sep" aria-hidden="true">·</span>
-        <a href="https://github.com/kbtale/gitstamp/blob/main/README.md" target="_blank" rel="noopener noreferrer">Docs</a>
+    </section>
+
+    <section class="editorial-section editorial-section-alt" id="architecture" aria-labelledby="arch-heading">
+      <div class="editorial-container">
+        <div class="editorial-head">
+          <p class="section-eyebrow-mono">02 / ARCHITECTURE &amp; SAFETY</p>
+          <h2 class="editorial-title" id="arch-heading">Zero touch on your real repositories.</h2>
+          <p class="editorial-lead">
+            Every commit lives inside a single isolated repository you own and inspect. Nothing is ever written to your codebases, forks, or organizations.
+          </p>
+        </div>
+
+        <div class="isolation-diagram" role="region" aria-label="Repository isolation architecture">
+          <div class="iso-panel iso-untouched">
+            <div class="iso-panel-head">
+              <span class="iso-label">YOUR EXISTING REPOSITORIES</span>
+              <span class="iso-badge iso-badge-muted">Untouched</span>
+            </div>
+            <div class="iso-repo-list">
+              <div class="iso-repo-item"><code>company-backend</code><span>Never read</span></div>
+              <div class="iso-repo-item"><code>dotfiles</code><span>Never modified</span></div>
+              <div class="iso-repo-item"><code>open-source-lib</code><span>Zero commits added</span></div>
+            </div>
+            <p class="iso-footnote">GitStamp only targets the dedicated art repository name you choose in the Deploy panel.</p>
+          </div>
+
+          <div class="iso-divider" aria-hidden="true">
+            <span class="iso-divider-pill">ISOLATED BOUNDARY</span>
+          </div>
+
+          <div class="iso-panel iso-isolated">
+            <div class="iso-panel-head">
+              <span class="iso-label">DEDICATED ART REPOSITORY</span>
+              <span class="iso-badge iso-badge-accent">gitstamp-art</span>
+            </div>
+            <div class="iso-repo-list">
+              <div class="iso-repo-item"><code>art.json</code><span>7-row matrix + target years</span></div>
+              <div class="iso-repo-item"><code>scripts/render.mjs</code><span>Zero-dep Node + git fast-import</span></div>
+              <div class="iso-repo-item"><code>.github/workflows/render.yml</code><span>Sunday 01:00 UTC auto-sync</span></div>
+            </div>
+            <p class="iso-footnote">Verified by <code>art.json</code> before Unstamp deletion so GitStamp can never delete any other repository.</p>
+          </div>
+        </div>
+
+        <div class="specs-grid">
+          <div class="spec-card">
+            <div class="spec-kicker">ENGINE</div>
+            <h3 class="spec-title"><code>git fast-import</code> orphan stream</h3>
+            <p class="spec-body">Generates commits in a single memory stream without <code>execSync</code> or shell interpolation. Repository size stays tiny.</p>
+          </div>
+          <div class="spec-card">
+            <div class="spec-kicker">RELIABILITY</div>
+            <h3 class="spec-title">Chunked <code>&lt;= 500</code> push batching</h3>
+            <p class="spec-body">Splits large multi-year renders into 500-commit pushes so GitHub's ~1,000-commit push indexer never drops earlier columns.</p>
+          </div>
+          <div class="spec-card">
+            <div class="spec-kicker">PRECISION</div>
+            <h3 class="spec-title">Self-commit GraphQL subtraction</h3>
+            <p class="spec-body">Queries <code>user(login)</code> via GraphQL and subtracts prior <code>gitstamp-art</code> commits so re-renders never escalate commit counts.</p>
+          </div>
+          <div class="spec-card">
+            <div class="spec-kicker">REVERSIBILITY</div>
+            <h3 class="spec-title">Instant verified Unstamp</h3>
+            <p class="spec-body">Checks for <code>art.json</code>, deletes the isolated art repo via API, and triggers immediate GitHub graph cache removal.</p>
+          </div>
+        </div>
       </div>
-    </footer>
+    </section>
+
+    <section class="editorial-section" id="agent" aria-labelledby="agent-heading">
+      <div class="editorial-container">
+        <div class="agent-callout">
+          <div class="agent-copy">
+            <p class="section-eyebrow-mono">03 / AGENT-READY</p>
+            <h2 class="editorial-title" id="agent-heading">Or tell your AI coding agent to do it.</h2>
+            <p class="editorial-lead">
+              Paste this prompt into Claude Code, Cursor, Antigravity, or Codex to design a custom banner or convert your brand mark into a live GitHub graph.
+            </p>
+          </div>
+
+          <div class="prompt-terminal">
+            <div class="prompt-terminal-bar">
+              <span class="terminal-title">agent-prompt.txt</span>
+              <button type="button" class="btn btn-surface btn-sm" id="btn-copy-agent-prompt">
+                Copy Prompt
+              </button>
+            </div>
+            <pre class="prompt-terminal-body" id="agent-prompt-text">Open https://gitstamp.vercel.app and help me create custom GitHub contribution graph art for my profile using GitStamp. Walk me through designing a crisp pixel text banner, choosing a starter preset, or converting my logo, previewing it against my real contribution graph, and deploying it to my GitHub account.</pre>
+          </div>
+        </div>
+
+        <div class="closing-cta-bar">
+          <div class="closing-cta-copy">
+            <h2 class="closing-cta-title">Ready to stamp your GitHub profile?</h2>
+            <p class="closing-cta-sub">Open-source GPL-3.0. Free forever. Your real repositories stay untouched.</p>
+          </div>
+          <div class="closing-cta-actions">
+            <a href="#studio-main" class="btn btn-surface" id="btn-back-to-studio">↑ Back to Studio</a>
+            <button type="button" class="btn btn-primary" id="btn-footer-deploy">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 19V5"></path>
+                <path d="m5 12 7-7 7 7"></path>
+              </svg>
+              <span>Deploy Now</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
   </main>
+
+  <footer class="stage-statusbar">
+    <div class="statusbar-left">
+      <span class="kbd-hint"><kbd>0</kbd>-<kbd>4</kbd> Brush</span>
+      <span class="status-sep" aria-hidden="true">·</span>
+      <span class="kbd-hint"><kbd>Arrows</kbd> Nudge</span>
+      <span class="status-sep" aria-hidden="true">·</span>
+      <span class="kbd-hint"><kbd>H</kbd>/<kbd>V</kbd> Flip</span>
+      <span class="status-sep" aria-hidden="true">·</span>
+      <span class="kbd-hint"><kbd>D</kbd> Deploy</span>
+      <span class="status-sep" aria-hidden="true">·</span>
+      <button type="button" class="statusbar-shortcut-trigger" id="btn-status-shortcuts">
+        <kbd>?</kbd> Shortcuts
+      </button>
+    </div>
+    <div class="statusbar-links">
+      <a href="https://github.com/kbtale" target="_blank" rel="noopener noreferrer">@kbtale</a>
+      <span class="status-sep" aria-hidden="true">·</span>
+      <a href="https://github.com/kbtale/gitstamp" target="_blank" rel="noopener noreferrer">Source</a>
+      <span class="status-sep" aria-hidden="true">·</span>
+      <a href="https://github.com/kbtale/gitstamp/blob/main/README.md" target="_blank" rel="noopener noreferrer">Docs</a>
+    </div>
+  </footer>
 
   <div class="drawer-backdrop" id="deploy-drawer-backdrop" hidden>
     <div class="deploy-drawer" id="deploy-drawer" role="dialog" aria-modal="true" aria-labelledby="deploy-drawer-title">

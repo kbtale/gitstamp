@@ -99,6 +99,12 @@ const btnOpenShortcuts = document.getElementById('btn-open-shortcuts') as HTMLBu
 const btnStatusShortcuts = document.getElementById('btn-status-shortcuts') as HTMLButtonElement;
 const shortcutsModalBackdrop = document.getElementById('shortcuts-modal-backdrop') as HTMLElement;
 const btnCloseShortcuts = document.getElementById('btn-close-shortcuts') as HTMLButtonElement;
+const btnStepDesign = document.getElementById('btn-step-design') as HTMLButtonElement;
+const btnStepPreview = document.getElementById('btn-step-preview') as HTMLButtonElement;
+const btnStepDeploy = document.getElementById('btn-step-deploy') as HTMLButtonElement;
+const btnFooterDeploy = document.getElementById('btn-footer-deploy') as HTMLButtonElement;
+const btnCopyAgentPrompt = document.getElementById('btn-copy-agent-prompt') as HTMLButtonElement;
+const agentPromptText = document.getElementById('agent-prompt-text') as HTMLElement;
 
 const modeContainer = document.getElementById('mode-control-container') as HTMLElement;
 const thresholdContainer = document.getElementById('threshold-control-container') as HTMLElement;
@@ -1393,12 +1399,76 @@ matrixStore.subscribe((matrix) => {
 
 btnOpenDeploy.addEventListener('click', openDeployDrawer);
 btnOpenDeployPill.addEventListener('click', openDeployDrawer);
+btnStepDeploy?.addEventListener('click', openDeployDrawer);
+btnFooterDeploy?.addEventListener('click', openDeployDrawer);
 btnCloseDeployDrawer.addEventListener('click', closeDeployDrawer);
 deployDrawerBackdrop.addEventListener('click', (e) => {
   if (e.target === deployDrawerBackdrop) {
     closeDeployDrawer();
   }
 });
+
+btnStepDesign?.addEventListener('click', () => {
+  sourceTabsControl.setValue('text');
+  switchSourceTab('text');
+  pixelTextInput.focus();
+  pixelTextInput.select();
+});
+
+btnStepPreview?.addEventListener('click', async () => {
+  if (!currentUser) {
+    saveStudioDraft();
+    const redirectUri = window.location.origin + window.location.pathname;
+    await initiatePkceLogin({
+      clientId: activeClientId,
+      redirectUri
+    });
+    return;
+  }
+  graphPreviewContainer.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  showToast(`Previewing live graph for @${currentUser.login}`, 'info', 2400);
+});
+
+btnCopyAgentPrompt?.addEventListener('click', async () => {
+  const prompt = (agentPromptText?.textContent || '').trim();
+  if (!prompt) {
+    return;
+  }
+  try {
+    await navigator.clipboard.writeText(prompt);
+    const original = btnCopyAgentPrompt.textContent;
+    btnCopyAgentPrompt.textContent = 'Copied';
+    showToast('Copied AI agent prompt to clipboard', 'success', 2400);
+    window.setTimeout(() => {
+      btnCopyAgentPrompt.textContent = original || 'Copy Prompt';
+    }, 1800);
+  } catch {
+    showToast('Select and copy the prompt text directly.', 'info');
+  }
+});
+
+const navLinks = Array.from(document.querySelectorAll<HTMLAnchorElement>('.nav-link[data-nav-section]'));
+if ('IntersectionObserver' in window && navLinks.length > 0) {
+  const sectionObserver = new IntersectionObserver(
+    (entries) => {
+      for (const entry of entries) {
+        if (entry.isIntersecting) {
+          const id = entry.target.id;
+          navLinks.forEach((link) => {
+            link.classList.toggle('is-active', link.dataset.navSection === id);
+          });
+        }
+      }
+    },
+    { rootMargin: '-35% 0px -55% 0px' }
+  );
+  navLinks.forEach((link) => {
+    const target = link.dataset.navSection ? document.getElementById(link.dataset.navSection) : null;
+    if (target) {
+      sectionObserver.observe(target);
+    }
+  });
+}
 
 btnOpenShortcuts.addEventListener('click', openShortcutsModal);
 btnStatusShortcuts.addEventListener('click', openShortcutsModal);
