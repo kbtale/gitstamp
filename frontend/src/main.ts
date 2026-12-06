@@ -45,7 +45,7 @@ const DEFAULT_CLIENT_ID = (import.meta as any).env?.VITE_GITHUB_APP_CLIENT_ID ||
 const DEFAULT_APP_SLUG = (import.meta as any).env?.VITE_GITHUB_APP_SLUG || 'gitstamp-art';
 const STUDIO_DRAFT_KEY = 'gitstamp_studio_draft_v1';
 
-type SourceTab = 'text' | 'presets' | 'image';
+type SourceTab = 'text' | 'presets' | 'image' | 'layers';
 
 let activeClientId: string = DEFAULT_CLIENT_ID;
 let activeAppSlug: string = DEFAULT_APP_SLUG;
@@ -57,7 +57,7 @@ let currentViewMode: 'profile' | 'editor' = 'profile';
 let activeSourceTab: SourceTab = 'text';
 let activeTextSpacing: number = 1;
 let activePresetId: string | null = null;
-let highlightBounds: boolean = true;
+let highlightBounds: boolean = false;
 let userProfileCalendar: ContributionLevel[][] | null = null;
 let userTotalContributions: number | null = null;
 let showProfileContributions: boolean = true;
@@ -75,7 +75,6 @@ const authStatusContainer = document.getElementById('auth-status-container') as 
 const btnOpenAuth = document.getElementById('btn-open-auth') as HTMLButtonElement;
 const btnOpenDeploy = document.getElementById('btn-open-deploy') as HTMLButtonElement;
 const btnOpenDeployPill = document.getElementById('btn-open-deploy-pill') as HTMLButtonElement;
-const btnStageDeploy = document.getElementById('btn-stage-deploy') as HTMLButtonElement;
 const headerRepoPillText = document.getElementById('header-repo-pill-text') as HTMLElement;
 const headerRepoDot = document.getElementById('header-repo-dot') as HTMLElement;
 
@@ -91,10 +90,15 @@ const sourceTabsContainer = document.getElementById('source-tabs-container') as 
 const tabPanelText = document.getElementById('tab-panel-text') as HTMLElement;
 const tabPanelPresets = document.getElementById('tab-panel-presets') as HTMLElement;
 const tabPanelImage = document.getElementById('tab-panel-image') as HTMLElement;
+const tabPanelLayers = document.getElementById('tab-panel-layers') as HTMLElement;
 const textSpacingContainer = document.getElementById('text-spacing-container') as HTMLElement;
 const quickWordsRow = document.getElementById('quick-words-row') as HTMLElement;
 const pixelTextInput = document.getElementById('pixel-text-input') as HTMLInputElement;
 const presetGallery = document.getElementById('preset-gallery') as HTMLElement;
+const btnOpenShortcuts = document.getElementById('btn-open-shortcuts') as HTMLButtonElement;
+const btnStatusShortcuts = document.getElementById('btn-status-shortcuts') as HTMLButtonElement;
+const shortcutsModalBackdrop = document.getElementById('shortcuts-modal-backdrop') as HTMLElement;
+const btnCloseShortcuts = document.getElementById('btn-close-shortcuts') as HTMLButtonElement;
 
 const modeContainer = document.getElementById('mode-control-container') as HTMLElement;
 const thresholdContainer = document.getElementById('threshold-control-container') as HTMLElement;
@@ -133,7 +137,6 @@ const graphDimensionsDisplay = document.getElementById('graph-dimensions-display
 const activeCellsStat = document.getElementById('active-cells-stat') as HTMLElement;
 const profileTotalCommits = document.getElementById('profile-total-commits') as HTMLElement;
 const yearSelectorContainer = document.getElementById('year-selector-container') as HTMLElement;
-const stagePlanSummary = document.getElementById('stage-plan-summary') as HTMLElement;
 
 const deployDrawerBackdrop = document.getElementById('deploy-drawer-backdrop') as HTMLElement;
 const btnCloseDeployDrawer = document.getElementById('btn-close-deploy-drawer') as HTMLButtonElement;
@@ -242,14 +245,25 @@ function switchSourceTab(tab: SourceTab) {
   tabPanelText.hidden = tab !== 'text';
   tabPanelPresets.hidden = tab !== 'presets';
   tabPanelImage.hidden = tab !== 'image';
+  tabPanelLayers.hidden = tab !== 'layers';
+}
+
+function syncQuickWordPills() {
+  const current = pixelTextInput.value.trim().toUpperCase();
+  quickWordsRow.querySelectorAll<HTMLButtonElement>('.word-pill').forEach((btn) => {
+    const match = (btn.dataset.word || '').toUpperCase() === current && activePresetId === null;
+    btn.classList.toggle('is-selected', match);
+  });
 }
 
 const sourceTabsControl = createSegmentedControl<SourceTab>({
   container: sourceTabsContainer,
+  variant: 'tabs',
   options: [
     { label: 'Text', value: 'text' },
     { label: 'Presets', value: 'presets' },
-    { label: 'Image', value: 'image' }
+    { label: 'Image', value: 'image' },
+    { label: `Layers (${artworkItems.length})`, value: 'layers' }
   ],
   initialValue: activeSourceTab,
   onChange: (tab) => {
@@ -260,8 +274,8 @@ const sourceTabsControl = createSegmentedControl<SourceTab>({
 createSegmentedControl<'1' | '2'>({
   container: textSpacingContainer,
   options: [
-    { label: 'Compact (1px)', value: '1' },
-    { label: 'Wide (2px)', value: '2' }
+    { label: '1px', value: '1' },
+    { label: '2px', value: '2' }
   ],
   initialValue: '1',
   onChange: (val) => {
@@ -322,7 +336,8 @@ const widthSlider = createSlider({
   min: 1,
   max: 53,
   initialValue: initialShowcaseMatrix[0].length,
-  label: 'Columns Width',
+  label: 'Width',
+  inline: true,
   onChange: (cols) => {
     const item = getActiveArtwork();
     item.width = cols;
@@ -347,9 +362,10 @@ createSegmentedControl<'profile' | 'editor'>({
   }
 });
 
-createBrushPalette({
+const brushPaletteControl = createBrushPalette({
   container: brushContainer,
   initialBrush: 4,
+  showLabel: false,
   onChange: (brush) => {
     matrixStore.setActiveBrush(brush);
   }
@@ -430,17 +446,35 @@ function renderCurrentView(matrix: ContributionLevel[][]) {
     userTotalContributions
   });
   const activeCount = countActiveCells(matrix);
-  activeCellsStat.textContent = `${activeCount} active ${activeCount === 1 ? 'cell' : 'cells'}`;
+  let weightedTotal = 0;
+  const weights: Record<ContributionLevel, number> = { 0: 0, 1: 1, 2: 2, 3: 3, 4: 5 };
+  for (const row of matrix) {
+    for (const lvl of row) {
+      weightedTotal += weights[lvl] || 0;
+    }
+  }
+  activeCellsStat.textContent = `${activeCount} active ${activeCount === 1 ? 'cell' : 'cells'} · ${weightedTotal.toLocaleString()} contributions`;
   updateHistoryButtons();
 }
 
 function openDeployDrawer() {
+  closeShortcutsModal();
   deployDrawerBackdrop.hidden = false;
   btnCloseDeployDrawer.focus();
 }
 
 function closeDeployDrawer() {
   deployDrawerBackdrop.hidden = true;
+}
+
+function openShortcutsModal() {
+  closeDeployDrawer();
+  shortcutsModalBackdrop.hidden = false;
+  btnCloseShortcuts.focus();
+}
+
+function closeShortcutsModal() {
+  shortcutsModalBackdrop.hidden = true;
 }
 
 function triggerUploadForArtwork(id: string) {
@@ -476,6 +510,7 @@ function clearArtworkImage(id: string) {
 }
 
 function renderArtworkItemsList() {
+  sourceTabsControl.setOptionLabel('layers', `Layers (${artworkItems.length})`);
   if (!artworkItemsList) {
     return;
   }
@@ -673,12 +708,10 @@ function renderDeployPlan() {
     empty.textContent = 'No years assigned yet. Select at least one year on an artwork.';
     deployPlanContainer.appendChild(empty);
     btnDeploy.disabled = true;
-    stagePlanSummary.textContent = 'Select a target year on any artwork to deploy.';
     return;
   }
 
   btnDeploy.disabled = false;
-  stagePlanSummary.textContent = `${assignedYears.length} ${assignedYears.length === 1 ? 'year' : 'years'} assigned (${assignedYears.join(', ')}). Weekly self-centering workflow included.`;
 
   for (const yr of assignedYears) {
     const owner = getArtworkForYear(yr);
@@ -816,10 +849,12 @@ function applyMatrixToActiveArtwork(matrix: ContributionLevel[][], label?: strin
 function applyLivePixelText() {
   const text = pixelTextInput.value.trim();
   if (!text) {
+    syncQuickWordPills();
     return;
   }
   activePresetId = null;
   renderPresetGallery();
+  syncQuickWordPills();
   const activeBrush = matrixStore.getActiveBrush();
   const shade: ContributionLevel = activeBrush > 0 ? activeBrush : 4;
   const matrix = renderTextToMatrix(text, { shade, spacing: activeTextSpacing, maxWidth: 53 });
@@ -861,6 +896,7 @@ function renderPresetGallery() {
     btn.addEventListener('click', () => {
       activePresetId = preset.id;
       renderPresetGallery();
+      syncQuickWordPills();
       applyMatrixToActiveArtwork(preset.matrix, preset.name);
       showToast(`Loaded "${preset.name}" preset`, 'info', 2000);
     });
@@ -1357,11 +1393,19 @@ matrixStore.subscribe((matrix) => {
 
 btnOpenDeploy.addEventListener('click', openDeployDrawer);
 btnOpenDeployPill.addEventListener('click', openDeployDrawer);
-btnStageDeploy.addEventListener('click', openDeployDrawer);
 btnCloseDeployDrawer.addEventListener('click', closeDeployDrawer);
 deployDrawerBackdrop.addEventListener('click', (e) => {
   if (e.target === deployDrawerBackdrop) {
     closeDeployDrawer();
+  }
+});
+
+btnOpenShortcuts.addEventListener('click', openShortcutsModal);
+btnStatusShortcuts.addEventListener('click', openShortcutsModal);
+btnCloseShortcuts.addEventListener('click', closeShortcutsModal);
+shortcutsModalBackdrop.addEventListener('click', (e) => {
+  if (e.target === shortcutsModalBackdrop) {
+    closeShortcutsModal();
   }
 });
 
@@ -1467,26 +1511,67 @@ jsonImportInput.addEventListener('change', async () => {
 });
 
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && !deployDrawerBackdrop.hidden) {
-    e.preventDefault();
-    closeDeployDrawer();
-    return;
+  if (e.key === 'Escape') {
+    if (!shortcutsModalBackdrop.hidden) {
+      e.preventDefault();
+      closeShortcutsModal();
+      return;
+    }
+    if (!deployDrawerBackdrop.hidden) {
+      e.preventDefault();
+      closeDeployDrawer();
+      return;
+    }
   }
   const target = e.target as HTMLElement | null;
   if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) {
     return;
   }
   const mod = e.ctrlKey || e.metaKey;
-  if (!mod) {
+  const key = e.key.toLowerCase();
+  if (mod) {
+    if (key === 'z' && !e.shiftKey) {
+      e.preventDefault();
+      matrixStore.undo();
+    } else if (key === 'y' || (key === 'z' && e.shiftKey)) {
+      e.preventDefault();
+      matrixStore.redo();
+    }
     return;
   }
-  const key = e.key.toLowerCase();
-  if (key === 'z' && !e.shiftKey) {
+  if (!deployDrawerBackdrop.hidden || !shortcutsModalBackdrop.hidden) {
+    return;
+  }
+  if (e.key === '?' || (e.key === '/' && e.shiftKey)) {
     e.preventDefault();
-    matrixStore.undo();
-  } else if (key === 'y' || (key === 'z' && e.shiftKey)) {
+    openShortcutsModal();
+  } else if (key >= '0' && key <= '4') {
+    const lvl = Number(key) as ContributionLevel;
+    matrixStore.setActiveBrush(lvl);
+    brushPaletteControl.setBrush(lvl);
+  } else if (e.key === 'ArrowLeft') {
     e.preventDefault();
-    matrixStore.redo();
+    matrixStore.nudge(-1, 0);
+  } else if (e.key === 'ArrowRight') {
+    e.preventDefault();
+    matrixStore.nudge(1, 0);
+  } else if (e.key === 'ArrowUp') {
+    e.preventDefault();
+    matrixStore.nudge(0, -1);
+  } else if (e.key === 'ArrowDown') {
+    e.preventDefault();
+    matrixStore.nudge(0, 1);
+  } else if (key === 'h') {
+    matrixStore.flipHorizontal();
+  } else if (key === 'v') {
+    matrixStore.flipVertical();
+  } else if (key === 'i') {
+    matrixStore.invert();
+  } else if (key === 'l') {
+    btnThemeToggle.click();
+  } else if (key === 'd') {
+    e.preventDefault();
+    openDeployDrawer();
   }
 });
 

@@ -57,7 +57,7 @@ function renderMonthLabels(monthLabelsRow: HTMLElement, year: number, currentYea
   let lastMonth = -1;
   let lastPlacedCol = -10;
 
-  for (let c = 0; c < 53; c++) {
+  for (let c = 0; c < 50; c++) {
     const weekDate = new Date(col0Sunday.getTime() + c * 7 * 86400000);
     const m = weekDate.getUTCMonth();
     if (m !== lastMonth && (c - lastPlacedCol >= 3 || c === 0)) {
@@ -173,7 +173,7 @@ export function renderContributionPreview(params: PreviewRenderParams): void {
     contributionMatrix.appendChild(fragment);
 
     if (previewOwner) {
-      graphDimensionsDisplay.textContent = `${previewOwner.name} · 7 × ${artWidth} (${activePreviewYear})`;
+      graphDimensionsDisplay.textContent = `${previewOwner.name} · 7 × ${artWidth} · ${activePreviewYear}`;
     } else {
       graphDimensionsDisplay.textContent = `${activePreviewYear} · No artwork assigned`;
     }

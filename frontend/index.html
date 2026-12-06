@@ -3,26 +3,26 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="theme-color" content="#070a0e" />
+  <meta name="theme-color" content="#06080b" />
   <title>GitStamp: GitHub Contribution Graph Art Studio</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='20' fill='%23238636'/><rect x='20' y='20' width='25' height='25' rx='5' fill='%2339d353'/><rect x='55' y='20' width='25' height='25' rx='5' fill='%2339d353'/><rect x='20' y='55' width='25' height='25' rx='5' fill='%2339d353'/><rect x='55' y='55' width='25' height='25' rx='5' fill='%230e4429'/></svg>" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='20' fill='%230c1016'/><rect x='18' y='18' width='26' height='26' rx='6' fill='%2339d353'/><rect x='56' y='18' width='26' height='26' rx='6' fill='%2339d353'/><rect x='18' y='56' width='26' height='26' rx='6' fill='%2339d353'/><rect x='56' y='56' width='26' height='26' rx='6' fill='%230e4429'/></svg>" />
 </head>
 <body>
   <a href="#studio-main" class="skip-link">Skip to studio</a>
 
-  <header class="workbench-header">
+  <header class="instrument-header">
     <div class="header-left">
       <a href="./" class="brand" aria-label="GitStamp home">
         <span class="brand-icon" aria-hidden="true">
           <svg width="24" height="24" viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg">
-            <rect width="100" height="100" rx="20" fill="#238636"/>
-            <rect x="18" y="18" width="28" height="28" rx="6" fill="#39d353"/>
-            <rect x="54" y="18" width="28" height="28" rx="6" fill="#39d353"/>
-            <rect x="18" y="54" width="28" height="28" rx="6" fill="#39d353"/>
-            <rect x="54" y="54" width="28" height="28" rx="6" fill="#0e4429"/>
+            <rect width="100" height="100" rx="22" fill="#0d1117" stroke="rgba(57,211,83,0.45)" stroke-width="5"/>
+            <rect x="18" y="18" width="26" height="26" rx="6" fill="#39d353"/>
+            <rect x="56" y="18" width="26" height="26" rx="6" fill="#39d353"/>
+            <rect x="18" y="56" width="26" height="26" rx="6" fill="#39d353"/>
+            <rect x="56" y="56" width="26" height="26" rx="6" fill="#0e4429"/>
           </svg>
         </span>
         <span class="brand-title" translate="no">GitStamp</span>
@@ -34,19 +34,81 @@
       </button>
     </div>
 
+    <div class="header-center">
+      <div class="toolbar-capsule" role="toolbar" aria-label="Canvas tools">
+        <div id="brush-palette-container"></div>
+        <span class="tools-divider" aria-hidden="true"></span>
+        <div class="tools-group" role="group" aria-label="Transform pixels">
+          <button type="button" class="icon-tool-btn" id="btn-nudge-left" aria-label="Nudge left" title="Nudge left (Left Arrow)">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+          </button>
+          <button type="button" class="icon-tool-btn" id="btn-nudge-up" aria-label="Nudge up" title="Nudge up (Up Arrow)">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m18 15-6-6-6 6"/></svg>
+          </button>
+          <button type="button" class="icon-tool-btn" id="btn-nudge-down" aria-label="Nudge down" title="Nudge down (Down Arrow)">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+          </button>
+          <button type="button" class="icon-tool-btn" id="btn-nudge-right" aria-label="Nudge right" title="Nudge right (Right Arrow)">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
+          </button>
+          <button type="button" class="icon-tool-btn" id="btn-flip-h" aria-label="Flip horizontally" title="Flip horizontally (H)">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v18"/><path d="m8 7-5 5 5 5V7Z"/><path d="m16 7 5 5-5 5V7Z"/></svg>
+          </button>
+          <button type="button" class="icon-tool-btn" id="btn-flip-v" aria-label="Flip vertically" title="Flip vertically (V)">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h18"/><path d="m7 8 5-5 5 5H7Z"/><path d="m7 16 5 5 5-5H7Z"/></svg>
+          </button>
+          <button type="button" class="icon-tool-btn" id="btn-invert-grid" aria-label="Invert shades" title="Invert shades (I)">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3v18"/><path d="M12 3a9 9 0 0 1 0 18Z" fill="currentColor"/></svg>
+          </button>
+          <button type="button" class="icon-tool-btn" id="btn-clear-grid" aria-label="Clear grid" title="Clear grid">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/></svg>
+          </button>
+        </div>
+        <span class="tools-divider" aria-hidden="true"></span>
+        <div class="tools-group" role="group" aria-label="History">
+          <button type="button" class="icon-tool-btn" id="btn-undo-grid" aria-label="Undo" title="Undo (Ctrl+Z)" disabled>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/></svg>
+          </button>
+          <button type="button" class="icon-tool-btn" id="btn-redo-grid" aria-label="Redo" title="Redo (Ctrl+Y)" disabled>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 7v6h-6"/><path d="M3 17a9 9 0 0 1 9-9 9 9 0 0 1 6 2.3L21 13"/></svg>
+          </button>
+        </div>
+        <span class="tools-divider" aria-hidden="true"></span>
+        <div class="view-controls">
+          <div id="view-mode-container" aria-label="Preview view mode"></div>
+          <button type="button" class="icon-tool-btn theme-toggle-btn" id="btn-theme-toggle" title="Toggle GitHub Light/Dark preview (L)" aria-label="Toggle GitHub Light/Dark preview">
+            <svg class="sun-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="4"></circle>
+              <line x1="12" y1="2" x2="12" y2="4"></line>
+              <line x1="12" y1="20" x2="12" y2="22"></line>
+              <line x1="4.93" y1="4.93" x2="6.34" y2="6.34"></line>
+              <line x1="17.66" y1="17.66" x2="19.07" y2="19.07"></line>
+              <line x1="2" y1="12" x2="4" y2="12"></line>
+              <line x1="20" y1="12" x2="22" y2="12"></line>
+              <line x1="6.34" y1="17.66" x2="4.93" y2="19.07"></line>
+              <line x1="19.07" y1="4.93" x2="17.66" y2="6.34"></line>
+            </svg>
+            <svg class="moon-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+            </svg>
+          </button>
+        </div>
+      </div>
+    </div>
+
     <div class="header-actions">
-      <a href="https://github.com/kbtale/gitstamp" target="_blank" rel="noopener noreferrer" class="btn btn-ghost btn-sm repo-btn" title="View Source on GitHub">
-        <svg class="octicon" height="15" viewBox="0 0 16 16" width="15" fill="currentColor" aria-hidden="true">
-          <path d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z"></path>
+      <a href="https://github.com/kbtale/gitstamp" target="_blank" rel="noopener noreferrer" class="btn btn-surface btn-sm repo-btn" aria-label="Star GitStamp on GitHub" title="Star GitStamp on GitHub">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/>
         </svg>
         <span class="repo-btn-label" translate="no">Star</span>
       </a>
       <div id="auth-status-container"></div>
-      <button type="button" class="btn btn-secondary btn-sm" id="btn-open-auth">
+      <button type="button" class="btn btn-surface btn-sm" id="btn-open-auth">
         Sign In
       </button>
-      <button type="button" class="btn btn-primary btn-sm" id="btn-open-deploy">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <button type="button" class="btn btn-primary btn-sm" id="btn-open-deploy" title="Deploy to GitHub Profile (D)">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M12 19V5"></path>
           <path d="m5 12 7-7 7 7"></path>
         </svg>
@@ -55,251 +117,181 @@
     </div>
   </header>
 
-  <main class="workbench-shell" id="studio-main">
+  <main class="studio-shell" id="studio-main">
     <h1 class="sr-only">GitStamp: GitHub Contribution Graph Art Studio</h1>
-    <aside class="inspector-panel" aria-label="Artwork inspector">
-      <div class="inspector-scroll">
-        <section class="inspector-section">
-          <div class="section-header">
-            <h2 class="section-eyebrow">Artworks &amp; Years</h2>
-            <button type="button" class="btn-inline-add" id="btn-add-artwork" title="Add another artwork layer">
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M12 5v14"></path>
-                <path d="M5 12h14"></path>
-              </svg>
-              <span>Add</span>
-            </button>
-          </div>
-          <div class="artwork-items-list" id="artwork-items-list"></div>
-          <input type="file" id="file-input" class="file-input-hidden" accept="image/png,image/jpeg,image/svg+xml,image/webp" />
-        </section>
 
-        <section class="inspector-section">
-          <div class="section-header">
-            <h2 class="section-eyebrow" id="source-tabs-label">Source Studio</h2>
-          </div>
-          <div id="source-tabs-container" aria-labelledby="source-tabs-label"></div>
-
-          <div class="source-tab-panel" id="tab-panel-text">
-            <div class="control-group">
-              <label class="control-label" for="pixel-text-input">Live Pixel Text</label>
-              <input type="text" id="pixel-text-input" class="text-input text-input-mono" maxlength="16" value="GITSTAMP" placeholder="Type any word or handle…" autocomplete="off" spellcheck="false" />
-            </div>
-
-            <div class="control-group">
-              <div class="control-label" id="text-spacing-label">Letter Spacing</div>
-              <div id="text-spacing-container" aria-labelledby="text-spacing-label"></div>
-            </div>
-
-            <div class="control-group">
-              <div class="control-label">Quick Words</div>
-              <div class="quick-words-row" id="quick-words-row">
-                <button type="button" class="word-pill" data-word="GITSTAMP">GITSTAMP</button>
-                <button type="button" class="word-pill" data-word="HELLO">HELLO</button>
-                <button type="button" class="word-pill" data-word="HIRE ME">HIRE ME</button>
-                <button type="button" class="word-pill" data-word="BUILD">BUILD</button>
-                <button type="button" class="word-pill" data-word="2026">2026</button>
-              </div>
-            </div>
-          </div>
-
-          <div class="source-tab-panel" id="tab-panel-presets" hidden>
-            <div class="preset-gallery" id="preset-gallery"></div>
-          </div>
-
-          <div class="source-tab-panel" id="tab-panel-image" hidden>
-            <button type="button" class="image-dropzone" id="image-dropzone">
-              <span class="dropzone-icon-wrap" aria-hidden="true">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-                  <polyline points="17 8 12 3 7 8"></polyline>
-                  <line x1="12" y1="3" x2="12" y2="15"></line>
-                </svg>
-              </span>
-              <span class="dropzone-title" id="dropzone-title">Drop or choose an image</span>
-              <span class="dropzone-sub" id="dropzone-sub">PNG, JPG, SVG, or WEBP</span>
-            </button>
-
-            <div class="image-tuning-stack">
-              <div class="control-group">
-                <div class="control-label" id="mode-control-label">Conversion Mode</div>
-                <div id="mode-control-container" aria-labelledby="mode-control-label"></div>
-              </div>
-              <div class="control-group" id="threshold-control-container"></div>
-              <div class="control-group" id="invert-control-container"></div>
-            </div>
-          </div>
-        </section>
-      </div>
-
-      <div class="inspector-footer">
-        <div class="control-group" id="width-control-container"></div>
-      </div>
-    </aside>
-
-    <section class="canvas-stage" aria-label="Interactive contribution graph stage">
-      <div class="studio-toolbar" role="toolbar" aria-label="Canvas tools">
-        <div id="brush-palette-container"></div>
-        <span class="tools-divider" aria-hidden="true"></span>
-        <div class="tools-group" role="group" aria-label="Nudge and mirror">
-          <button type="button" class="icon-tool-btn" id="btn-nudge-left" aria-label="Nudge left" title="Nudge left">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
-          </button>
-          <button type="button" class="icon-tool-btn" id="btn-nudge-up" aria-label="Nudge up" title="Nudge up">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m18 15-6-6-6 6"/></svg>
-          </button>
-          <button type="button" class="icon-tool-btn" id="btn-nudge-down" aria-label="Nudge down" title="Nudge down">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
-          </button>
-          <button type="button" class="icon-tool-btn" id="btn-nudge-right" aria-label="Nudge right" title="Nudge right">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
-          </button>
-          <button type="button" class="icon-tool-btn" id="btn-flip-h" aria-label="Flip horizontally" title="Flip horizontally">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v18"/><path d="m8 7-5 5 5 5V7Z"/><path d="m16 7 5 5-5 5V7Z"/></svg>
-          </button>
-          <button type="button" class="icon-tool-btn" id="btn-flip-v" aria-label="Flip vertically" title="Flip vertically">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h18"/><path d="m7 8 5-5 5 5H7Z"/><path d="m7 16 5 5 5-5H7Z"/></svg>
-          </button>
-        </div>
-        <span class="tools-divider" aria-hidden="true"></span>
-        <div class="tools-group" role="group" aria-label="History and actions">
-          <button type="button" class="icon-tool-btn" id="btn-undo-grid" aria-label="Undo" title="Undo (Ctrl+Z)">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/></svg>
-          </button>
-          <button type="button" class="icon-tool-btn" id="btn-redo-grid" aria-label="Redo" title="Redo (Ctrl+Y)">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 7v6h-6"/><path d="M3 17a9 9 0 0 1 9-9 9 9 0 0 1 6 2.3L21 13"/></svg>
-          </button>
-          <button type="button" class="icon-tool-btn" id="btn-invert-grid" aria-label="Invert shades" title="Invert shades">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3v18a9 9 0 0 0 0-18Z" fill="currentColor"/></svg>
-          </button>
-          <button type="button" class="icon-tool-btn" id="btn-clear-grid" aria-label="Clear grid" title="Clear grid">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>
-          </button>
-          <button type="button" class="icon-tool-btn" id="btn-export-json" aria-label="Export art.json" title="Export art.json">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-          </button>
-          <button type="button" class="icon-tool-btn" id="btn-import-json" aria-label="Import art.json" title="Import art.json">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
-          </button>
-          <input type="file" id="json-import-input" class="file-input-hidden" accept="application/json,.json" />
+    <section class="studio-stage" aria-label="Contribution graph studio">
+      <div class="stage-column">
+        <div class="stage-telemetry">
+          <span class="telemetry-primary" id="graph-dimensions-display">GITSTAMP · 7 × 45 (2026)</span>
+          <span class="telemetry-secondary" id="active-cells-stat">116 active cells</span>
         </div>
 
-        <div class="view-controls">
-          <div id="view-mode-container"></div>
-          <button type="button" class="theme-toggle-btn" id="btn-theme-toggle" aria-label="Toggle dark or light graph theme" title="Toggle graph theme">
-            <svg class="sun-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <circle cx="12" cy="12" r="4"></circle>
-              <path d="M12 2v2"></path>
-              <path d="M12 20v2"></path>
-              <path d="m4.93 4.93 1.41 1.41"></path>
-              <path d="m17.66 17.66 1.41 1.41"></path>
-              <path d="M2 12h2"></path>
-              <path d="M20 12h2"></path>
-              <path d="m6.34 17.66-1.41 1.41"></path>
-              <path d="m19.07 4.93-1.41 1.41"></path>
-            </svg>
-            <svg class="moon-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"></path>
-            </svg>
-          </button>
-        </div>
-      </div>
-
-      <div class="stage-viewport">
-        <div class="stage-frame-wrap">
-          <div class="stage-meta-bar">
-            <span class="stage-meta-pill" id="graph-dimensions-display">GITSTAMP · 7 × 45</span>
-            <span class="stage-meta-stat" id="active-cells-stat">0 active cells</span>
-          </div>
-
-          <div class="profile-preview-card" id="graph-preview-container" data-graph-theme="dark">
-            <div class="profile-card-header">
-              <div class="profile-card-title">
-                <span id="profile-total-commits">0 contributions in the last year</span>
-              </div>
-              <div class="profile-card-actions">
-                <div class="settings-dropdown-wrapper">
-                  <button type="button" class="btn-contribution-settings" id="btn-contribution-settings" aria-expanded="false" aria-haspopup="true">
-                    <span>Settings</span>
-                    <span class="dropdown-caret" aria-hidden="true">▾</span>
+        <div class="monument-card" id="graph-preview-container" data-graph-theme="dark">
+          <div class="monument-header">
+            <span class="monument-title" id="profile-total-commits">580 contributions in the last year</span>
+            <div class="monument-controls">
+              <div class="year-selector-bar" id="year-selector-container" role="group" aria-label="Preview year"></div>
+              <div class="settings-dropdown-wrapper">
+                <button type="button" class="btn-contribution-settings" id="btn-contribution-settings" aria-haspopup="true" aria-expanded="false">
+                  Settings <span class="dropdown-caret" aria-hidden="true">▾</span>
+                </button>
+                <div class="settings-dropdown-menu" id="settings-dropdown-menu" style="display: none;">
+                  <label class="dropdown-item" for="setting-highlight-bounds">
+                    <input type="checkbox" id="setting-highlight-bounds" />
+                    <span>Highlight artwork bounds</span>
+                  </label>
+                  <label class="dropdown-item" for="setting-profile-contributions">
+                    <input type="checkbox" id="setting-profile-contributions" checked />
+                    <span>Show profile contributions</span>
+                  </label>
+                  <label class="dropdown-item" for="setting-flatten-background">
+                    <input type="checkbox" id="setting-flatten-background" checked />
+                    <span>Flatten background activity</span>
+                  </label>
+                  <div class="dropdown-divider"></div>
+                  <button type="button" class="dropdown-action-btn" id="setting-btn-reset-art">
+                    Clear artwork matrix
                   </button>
-                  <div class="settings-dropdown-menu" id="settings-dropdown-menu" style="display: none;">
-                    <label class="dropdown-item">
-                      <input type="checkbox" id="setting-highlight-bounds" checked />
-                      <span>Highlight artwork bounds</span>
-                    </label>
-                    <label class="dropdown-item">
-                      <input type="checkbox" id="setting-profile-contributions" checked />
-                      <span>Show profile contributions</span>
-                    </label>
-                    <label class="dropdown-item" title="Compress background activity to Level 1 so artwork shades stand out">
-                      <input type="checkbox" id="setting-flatten-background" checked />
-                      <span>Flatten background activity</span>
-                    </label>
-                    <div class="dropdown-divider"></div>
-                    <button type="button" class="dropdown-action-btn" id="setting-btn-reset-art">
-                      Clear artwork matrix
-                    </button>
-                  </div>
                 </div>
-                <div class="year-selector-bar" id="year-selector-container"></div>
               </div>
             </div>
+          </div>
 
+          <div class="monument-grid-area">
             <div class="full-calendar-wrapper">
               <div class="month-labels-row" id="month-labels-row"></div>
               <div class="calendar-body">
                 <div class="day-labels-col" id="day-labels-col">
-                  <span></span>
-                  <span>Mon</span>
-                  <span></span>
-                  <span>Wed</span>
-                  <span></span>
-                  <span>Fri</span>
-                  <span></span>
+                  <span></span><span>Mon</span><span></span><span>Wed</span><span></span><span>Fri</span><span></span>
                 </div>
-                <div class="grid-53" id="contribution-matrix" role="grid" aria-label="Contribution graph matrix"></div>
+                <div class="contribution-matrix" id="contribution-matrix" role="grid" aria-label="Interactive GitHub contribution grid"></div>
               </div>
             </div>
+          </div>
 
-            <div class="graph-legend">
+          <div class="monument-footer">
+            <span class="monument-hint">Click + drag directly on any cell to paint</span>
+            <div class="github-legend" aria-hidden="true">
               <span>Less</span>
-              <div class="legend-square legend-0"></div>
-              <div class="legend-square legend-1"></div>
-              <div class="legend-square legend-2"></div>
-              <div class="legend-square legend-3"></div>
-              <div class="legend-square legend-4"></div>
+              <span class="legend-cell cell-level-0"></span>
+              <span class="legend-cell cell-level-1"></span>
+              <span class="legend-cell cell-level-2"></span>
+              <span class="legend-cell cell-level-3"></span>
+              <span class="legend-cell cell-level-4"></span>
               <span>More</span>
             </div>
           </div>
+        </div>
 
-          <div class="stage-cta-bar">
-            <div class="stage-cta-copy">
-              <span class="stage-cta-dot" aria-hidden="true"></span>
-              <span id="stage-plan-summary">1 year ready to stamp. Weekly self-centering workflow included.</span>
+        <section class="command-dock" aria-label="Studio source controls">
+          <div class="dock-header">
+            <div id="source-tabs-container" aria-label="Creation mode"></div>
+
+            <div class="dock-width-control" id="width-control-container"></div>
+
+            <div class="dock-utility-actions" role="group" aria-label="Import, export, and shortcuts">
+              <button type="button" class="dock-icon-btn" id="btn-import-json" aria-label="Import art JSON" title="Import art.json">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+              </button>
+              <button type="button" class="dock-icon-btn" id="btn-export-json" aria-label="Export art JSON" title="Export art.json">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+              </button>
+              <button type="button" class="dock-icon-btn" id="btn-open-shortcuts" aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+              </button>
+              <input type="file" id="json-import-input" class="file-input-hidden" aria-label="Import artwork JSON file" accept="application/json,.json" />
+              <input type="file" id="file-input" class="file-input-hidden" aria-label="Upload image file" accept="image/png,image/jpeg,image/svg+xml,image/webp" />
             </div>
-            <button type="button" class="btn btn-primary" id="btn-stage-deploy">
-              Deploy to GitHub Profile
-            </button>
           </div>
-        </div>
-      </div>
 
-      <footer class="stage-statusbar">
-        <div class="statusbar-left">
-          <span class="kbd-hint">Click + drag to paint</span>
-          <span class="status-sep" aria-hidden="true">·</span>
-          <span class="kbd-hint"><kbd>Ctrl</kbd>+<kbd>Z</kbd> Undo</span>
-          <span class="status-sep" aria-hidden="true">·</span>
-          <span class="kbd-hint"><kbd>Ctrl</kbd>+<kbd>Y</kbd> Redo</span>
-        </div>
-        <div class="statusbar-links">
-          <a href="https://github.com/kbtale" target="_blank" rel="noopener noreferrer">@kbtale</a>
-          <a href="https://github.com/kbtale/gitstamp" target="_blank" rel="noopener noreferrer">Source</a>
-          <a href="https://github.com/kbtale/gitstamp/blob/main/README.md" target="_blank" rel="noopener noreferrer">Docs</a>
-        </div>
-      </footer>
+          <div class="dock-body">
+            <div class="dock-panel dock-panel-text" id="tab-panel-text" role="tabpanel">
+              <div class="text-studio-row">
+                <div class="text-input-field">
+                  <label class="sr-only" for="pixel-text-input">Live Pixel Text</label>
+                  <input type="text" id="pixel-text-input" class="text-input text-input-mono" maxlength="16" value="GITSTAMP" placeholder="Type any word or handle…" autocomplete="off" spellcheck="false" />
+                </div>
+                <div id="text-spacing-container" aria-label="Letter spacing"></div>
+                <div class="quick-words-row" id="quick-words-row" role="group" aria-label="Quick words">
+                  <button type="button" class="word-pill is-selected" data-word="GITSTAMP">GITSTAMP</button>
+                  <button type="button" class="word-pill" data-word="HELLO">HELLO</button>
+                  <button type="button" class="word-pill" data-word="HIRE ME">HIRE ME</button>
+                  <button type="button" class="word-pill" data-word="BUILD">BUILD</button>
+                  <button type="button" class="word-pill" data-word="2026">2026</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="dock-panel dock-panel-presets" id="tab-panel-presets" role="tabpanel" hidden>
+              <div class="preset-gallery" id="preset-gallery"></div>
+            </div>
+
+            <div class="dock-panel dock-panel-image" id="tab-panel-image" role="tabpanel" hidden>
+              <div class="image-dock-grid">
+                <button type="button" class="image-dropzone" id="image-dropzone">
+                  <span class="dropzone-icon-wrap" aria-hidden="true">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                      <polyline points="17 8 12 3 7 8"></polyline>
+                      <line x1="12" y1="3" x2="12" y2="15"></line>
+                    </svg>
+                  </span>
+                  <span class="dropzone-copy">
+                    <span class="dropzone-title" id="dropzone-title">Drop or choose an image</span>
+                    <span class="dropzone-sub" id="dropzone-sub">PNG, JPG, SVG, or WEBP</span>
+                  </span>
+                </button>
+                <div class="image-tuning-row">
+                  <div class="tuning-cell">
+                    <div class="control-label" id="mode-control-label">Mode</div>
+                    <div id="mode-control-container" aria-labelledby="mode-control-label"></div>
+                  </div>
+                  <div class="tuning-cell tuning-slider" id="threshold-control-container"></div>
+                  <div class="tuning-cell tuning-toggle" id="invert-control-container"></div>
+                </div>
+              </div>
+            </div>
+
+            <div class="dock-panel dock-panel-layers" id="tab-panel-layers" role="tabpanel" hidden>
+              <div class="layers-dock-row">
+                <div class="artwork-items-list" id="artwork-items-list"></div>
+                <button type="button" class="btn-add-layer-card" id="btn-add-artwork" title="Add another artwork layer">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M12 5v14"></path>
+                    <path d="M5 12h14"></path>
+                  </svg>
+                  <span>Add Layer</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
     </section>
+
+    <footer class="stage-statusbar">
+      <div class="statusbar-left">
+        <span class="kbd-hint"><kbd>0</kbd>-<kbd>4</kbd> Brush</span>
+        <span class="status-sep" aria-hidden="true">·</span>
+        <span class="kbd-hint"><kbd>Arrows</kbd> Nudge</span>
+        <span class="status-sep" aria-hidden="true">·</span>
+        <span class="kbd-hint"><kbd>H</kbd>/<kbd>V</kbd> Flip</span>
+        <span class="status-sep" aria-hidden="true">·</span>
+        <span class="kbd-hint"><kbd>D</kbd> Deploy</span>
+        <span class="status-sep" aria-hidden="true">·</span>
+        <button type="button" class="statusbar-shortcut-trigger" id="btn-status-shortcuts">
+          <kbd>?</kbd> Shortcuts
+        </button>
+      </div>
+      <div class="statusbar-links">
+        <a href="https://github.com/kbtale" target="_blank" rel="noopener noreferrer">@kbtale</a>
+        <span class="status-sep" aria-hidden="true">·</span>
+        <a href="https://github.com/kbtale/gitstamp" target="_blank" rel="noopener noreferrer">Source</a>
+        <span class="status-sep" aria-hidden="true">·</span>
+        <a href="https://github.com/kbtale/gitstamp/blob/main/README.md" target="_blank" rel="noopener noreferrer">Docs</a>
+      </div>
+    </footer>
   </main>
 
   <div class="drawer-backdrop" id="deploy-drawer-backdrop" hidden>
@@ -337,7 +329,7 @@
             <div class="app-install-title" id="app-install-title">GitHub App setup required</div>
             <p class="form-hint" id="app-install-message">Install the GitStamp GitHub App on your account so it can create and update your art repository.</p>
           </div>
-          <button type="button" class="btn btn-secondary btn-sm" id="btn-install-github-app">
+          <button type="button" class="btn btn-surface btn-sm" id="btn-install-github-app">
             Install GitHub App
           </button>
         </div>
@@ -370,6 +362,27 @@
             Unstamp Art
           </button>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="dialog-backdrop" id="shortcuts-modal-backdrop" hidden>
+    <div class="dialog-panel shortcuts-panel" role="dialog" aria-modal="true" aria-labelledby="shortcuts-modal-title">
+      <div class="shortcuts-header">
+        <h2 class="dialog-title" id="shortcuts-modal-title">Keyboard Shortcuts</h2>
+        <button type="button" class="icon-tool-btn" id="btn-close-shortcuts" aria-label="Close keyboard shortcuts">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+        </button>
+      </div>
+      <div class="shortcuts-grid">
+        <div class="shortcut-row"><span>Select brush shade / erase</span><span class="shortcut-keys"><kbd>0</kbd> <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> <kbd>4</kbd></span></div>
+        <div class="shortcut-row"><span>Nudge pixels 1 cell</span><span class="shortcut-keys"><kbd>←</kbd> <kbd>↑</kbd> <kbd>↓</kbd> <kbd>→</kbd></span></div>
+        <div class="shortcut-row"><span>Flip horizontal / vertical</span><span class="shortcut-keys"><kbd>H</kbd> <kbd>V</kbd></span></div>
+        <div class="shortcut-row"><span>Invert pixel shades</span><span class="shortcut-keys"><kbd>I</kbd></span></div>
+        <div class="shortcut-row"><span>Undo / Redo edit</span><span class="shortcut-keys"><kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Y</kbd></span></div>
+        <div class="shortcut-row"><span>Toggle Light / Dark graph</span><span class="shortcut-keys"><kbd>L</kbd></span></div>
+        <div class="shortcut-row"><span>Open Deploy drawer</span><span class="shortcut-keys"><kbd>D</kbd></span></div>
+        <div class="shortcut-row"><span>Close drawer or modal</span><span class="shortcut-keys"><kbd>Esc</kbd></span></div>
       </div>
     </div>
   </div>
