@@ -181,6 +181,100 @@ function wrapChevrons(
   return combineHorizontal([left, inner, right], 1);
 }
 
+type TetrominoType = 'I' | 'O' | 'T' | 'S' | 'Z' | 'J' | 'L';
+
+const TETROMINO_SHAPES: Record<TetrominoType, Array<[number, number]>> = {
+  I: [[0, 0], [0, 1], [0, 2], [0, 3]],
+  O: [[0, 0], [0, 1], [1, 0], [1, 1]],
+  T: [[0, 1], [1, 0], [1, 1], [1, 2]],
+  S: [[0, 1], [0, 2], [1, 0], [1, 1]],
+  Z: [[0, 0], [0, 1], [1, 1], [1, 2]],
+  J: [[0, 0], [1, 0], [1, 1], [1, 2]],
+  L: [[0, 2], [1, 0], [1, 1], [1, 2]]
+};
+
+interface TetrominoPlacement {
+  type: TetrominoType;
+  rot: 0 | 1 | 2 | 3;
+  row: number;
+  col: number;
+  level: ContributionLevel;
+}
+
+function rotateTetromino(type: TetrominoType, rot: 0 | 1 | 2 | 3): Array<[number, number]> {
+  let cells = TETROMINO_SHAPES[type].map(([r, c]): [number, number] => [r, c]);
+  for (let i = 0; i < rot; i++) {
+    cells = cells.map(([r, c]): [number, number] => [c, -r]);
+  }
+  const minR = Math.min(...cells.map(([r]) => r));
+  const minC = Math.min(...cells.map(([, c]) => c));
+  return cells.map(([r, c]): [number, number] => [r - minR, c - minC]);
+}
+
+function buildTetrisGrid(
+  width: number,
+  pieces: TetrominoPlacement[],
+  frameCols: number[] = [],
+  extraFrameCells: Array<[number, number]> = []
+): ContributionLevel[][] {
+  const out: ContributionLevel[][] = Array.from({ length: 7 }, () =>
+    new Array<ContributionLevel>(width).fill(0)
+  );
+  for (const col of frameCols) {
+    if (col >= 0 && col < width) {
+      for (let r = 0; r < 7; r++) {
+        out[r][col] = 1;
+      }
+    }
+  }
+  for (const [r, c] of extraFrameCells) {
+    if (r >= 0 && r < 7 && c >= 0 && c < width) {
+      out[r][c] = 1;
+    }
+  }
+  for (const piece of pieces) {
+    const cells = rotateTetromino(piece.type, piece.rot);
+    for (const [dr, dc] of cells) {
+      const r = piece.row + dr;
+      const c = piece.col + dc;
+      if (r >= 0 && r < 7 && c >= 0 && c < width) {
+        out[r][c] = piece.level;
+      }
+    }
+  }
+  return out;
+}
+
+function buildTetrisMosaic(blocks: number): ContributionLevel[][] {
+  const width = blocks * 4;
+  const pieces: TetrominoPlacement[] = [];
+  for (let b = 0; b < blocks; b++) {
+    const col = b * 4;
+    if (b % 2 === 0) {
+      pieces.push(
+        { type: 'T', rot: 2, row: 0, col, level: 4 },
+        { type: 'T', rot: 3, row: 0, col: col + 2, level: 3 },
+        { type: 'J', rot: 0, row: 1, col, level: 2 },
+        { type: 'T', rot: 1, row: 3, col, level: 3 },
+        { type: 'T', rot: 2, row: 3, col: col + 1, level: 4 },
+        { type: 'L', rot: 0, row: 4, col: col + 1, level: 2 },
+        { type: 'I', rot: 0, row: 6, col, level: 4 }
+      );
+    } else {
+      pieces.push(
+        { type: 'T', rot: 1, row: 0, col, level: 2 },
+        { type: 'T', rot: 2, row: 0, col: col + 1, level: 3 },
+        { type: 'L', rot: 0, row: 1, col: col + 1, level: 4 },
+        { type: 'I', rot: 1, row: 3, col: col + 3, level: 2 },
+        { type: 'L', rot: 2, row: 3, col, level: 3 },
+        { type: 'S', rot: 0, row: 4, col, level: 4 },
+        { type: 'L', rot: 0, row: 5, col, level: 3 }
+      );
+    }
+  }
+  return buildTetrisGrid(width, pieces);
+}
+
 function makeGrid(
   width: number,
   fn: (r: number, c: number, w: number) => number
@@ -1514,17 +1608,109 @@ const GAMING_PRESETS: StarterPreset[] = [
   },
   {
     id: 'tetris-row',
-    name: 'Tetris Blocks',
+    name: 'Tetris All 7',
     category: 'Gaming',
-    matrix: parsePattern([
-      '..44....3333....22......4.......33...',
-      '..44..........22......444......33....',
-      '.....................................',
-      '.444....222....333.....44.....2222...',
-      '..4.....2.....33......44.............',
-      '.....................................',
-      '4444.3333.2222.4444.3333.2222.4444...'
+    matrix: buildTetrisGrid(32, [
+      { type: 'I', rot: 1, row: 1, col: 1, level: 4 },
+      { type: 'O', rot: 0, row: 2, col: 4, level: 3 },
+      { type: 'T', rot: 0, row: 3, col: 8, level: 4 },
+      { type: 'S', rot: 0, row: 1, col: 13, level: 2 },
+      { type: 'Z', rot: 0, row: 4, col: 18, level: 3 },
+      { type: 'J', rot: 0, row: 2, col: 23, level: 4 },
+      { type: 'L', rot: 0, row: 4, col: 28, level: 2 }
     ])
+  },
+  {
+    id: 'tetris-i-drop',
+    name: 'Tetris I-Drop',
+    category: 'Gaming',
+    matrix: buildTetrisGrid(
+      14,
+      [
+        { type: 'J', rot: 1, row: 3, col: 1, level: 3 },
+        { type: 'Z', rot: 1, row: 3, col: 2, level: 2 },
+        { type: 'L', rot: 0, row: 5, col: 1, level: 4 },
+        { type: 'T', rot: 1, row: 3, col: 4, level: 3 },
+        { type: 'T', rot: 2, row: 3, col: 5, level: 2 },
+        { type: 'L', rot: 0, row: 4, col: 5, level: 4 },
+        { type: 'I', rot: 0, row: 6, col: 4, level: 2 },
+        { type: 'I', rot: 1, row: 3, col: 8, level: 3 },
+        { type: 'J', rot: 1, row: 3, col: 9, level: 2 },
+        { type: 'Z', rot: 1, row: 3, col: 10, level: 3 },
+        { type: 'L', rot: 0, row: 5, col: 9, level: 4 },
+        { type: 'I', rot: 1, row: 0, col: 12, level: 4 }
+      ],
+      [0, 13]
+    )
+  },
+  {
+    id: 'tetris-t-spin',
+    name: 'Tetris T-Spin',
+    category: 'Gaming',
+    matrix: buildTetrisGrid(
+      13,
+      [
+        { type: 'I', rot: 1, row: 3, col: 1, level: 3 },
+        { type: 'I', rot: 0, row: 6, col: 2, level: 2 },
+        { type: 'S', rot: 0, row: 4, col: 3, level: 3 },
+        { type: 'I', rot: 0, row: 6, col: 7, level: 2 },
+        { type: 'Z', rot: 0, row: 4, col: 7, level: 3 },
+        { type: 'I', rot: 1, row: 3, col: 11, level: 3 },
+        { type: 'T', rot: 2, row: 1, col: 5, level: 4 }
+      ],
+      [0, 12]
+    )
+  },
+  {
+    id: 'tetris-cascade',
+    name: 'Tetris Cascade',
+    category: 'Gaming',
+    matrix: buildTetrisGrid(45, [
+      { type: 'L', rot: 1, row: 0, col: 1, level: 3 },
+      { type: 'I', rot: 0, row: 5, col: 1, level: 4 },
+      { type: 'O', rot: 0, row: 2, col: 6, level: 2 },
+      { type: 'T', rot: 2, row: 4, col: 10, level: 4 },
+      { type: 'S', rot: 1, row: 0, col: 13, level: 3 },
+      { type: 'Z', rot: 0, row: 4, col: 17, level: 2 },
+      { type: 'I', rot: 1, row: 1, col: 22, level: 4 },
+      { type: 'J', rot: 2, row: 4, col: 25, level: 3 },
+      { type: 'T', rot: 0, row: 0, col: 29, level: 4 },
+      { type: 'O', rot: 0, row: 4, col: 34, level: 2 },
+      { type: 'S', rot: 0, row: 1, col: 37, level: 3 },
+      { type: 'L', rot: 0, row: 4, col: 41, level: 4 }
+    ])
+  },
+  {
+    id: 'tetris-mosaic',
+    name: 'Tetris Mosaic',
+    category: 'Gaming',
+    matrix: buildTetrisMosaic(8)
+  },
+  {
+    id: 'tetris-arcade',
+    name: 'Tetris Arcade',
+    category: 'Gaming',
+    matrix: buildTetrisGrid(
+      23,
+      [
+        { type: 'I', rot: 0, row: 6, col: 1, level: 2 },
+        { type: 'O', rot: 0, row: 5, col: 5, level: 3 },
+        { type: 'L', rot: 0, row: 5, col: 7, level: 2 },
+        { type: 'T', rot: 0, row: 4, col: 2, level: 4 },
+        { type: 'J', rot: 0, row: 5, col: 10, level: 3 },
+        { type: 'S', rot: 0, row: 1, col: 5, level: 4 },
+        { type: 'T', rot: 0, row: 2, col: 17, level: 4 }
+      ],
+      [0, 13],
+      [
+        [0, 15], [0, 16], [0, 17], [0, 18], [0, 19], [0, 20], [0, 21],
+        [1, 15], [1, 21],
+        [2, 15], [2, 21],
+        [3, 15], [3, 21],
+        [4, 15], [4, 21],
+        [5, 15], [5, 16], [5, 17], [5, 18], [5, 19], [5, 20], [5, 21]
+      ]
+    )
   },
   {
     id: 'sword',

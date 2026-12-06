@@ -40,4 +40,46 @@ describe('STARTER_PRESETS', () => {
     expect(hi2027).toBeDefined();
     expect(hi2027?.matrix).toHaveLength(7);
   });
+
+  it('builds every Tetris preset exclusively from valid 4-cell tetrominoes', () => {
+    const tetrisIds = [
+      'tetris-row',
+      'tetris-i-drop',
+      'tetris-t-spin',
+      'tetris-cascade',
+      'tetris-mosaic',
+      'tetris-arcade'
+    ];
+    for (const id of tetrisIds) {
+      const preset = STARTER_PRESETS.find((p) => p.id === id);
+      expect(preset).toBeDefined();
+      const mat = preset!.matrix;
+      const rows = mat.length;
+      const cols = mat[0].length;
+      const visited = Array.from({ length: rows }, () => new Array<boolean>(cols).fill(false));
+
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          const lvl = mat[r][c];
+          if (lvl < 2 || visited[r][c]) continue;
+          const queue: Array<[number, number]> = [[r, c]];
+          visited[r][c] = true;
+          let size = 0;
+          while (queue.length > 0) {
+            const [cr, cc] = queue.shift()!;
+            size++;
+            for (const [dr, dc] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
+              const nr = cr + dr;
+              const nc = cc + dc;
+              if (nr >= 0 && nr < rows && nc >= 0 && nc < cols && !visited[nr][nc] && mat[nr][nc] === lvl) {
+                visited[nr][nc] = true;
+                queue.push([nr, nc]);
+              }
+            }
+          }
+          expect(size, `${id} component at (${r},${c}) shade ${lvl} must be 4 cells`).toBe(4);
+        }
+      }
+    }
+  });
 });
