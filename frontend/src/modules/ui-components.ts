@@ -98,8 +98,9 @@ export const brushPalettePrimitive = definePrimitive({
 
 export interface SegmentedControlProps<T extends string> {
   container: HTMLElement;
-  options: { label: string; value: T }[];
+  options: { label: string; value: T; id?: string }[];
   initialValue: T;
+  variant?: 'pill' | 'tabs';
   onChange: (value: T) => void;
 }
 
@@ -107,6 +108,7 @@ export function createSegmentedControl<T extends string>({
   container,
   options,
   initialValue,
+  variant = 'pill',
   onChange
 }: SegmentedControlProps<T>) {
   const primitiveInstance = segmentedControlPrimitive({
@@ -119,18 +121,23 @@ export function createSegmentedControl<T extends string>({
   };
 
   container.innerHTML = '';
-  container.className = 'segmented-control';
-  container.setAttribute('role', 'radiogroup');
+  container.className = variant === 'tabs' ? 'dock-tabs-list' : 'segmented-control';
+  container.setAttribute('role', variant === 'tabs' ? 'tablist' : 'radiogroup');
 
   const buttons: { btn: HTMLButtonElement; val: T }[] = [];
 
   options.forEach((opt) => {
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = `segmented-button ${opt.value === initialValue ? 'active' : ''}`;
+    btn.className = variant === 'tabs'
+      ? `dock-tab-btn ${opt.value === initialValue ? 'active' : ''}`.trim()
+      : `segmented-button ${opt.value === initialValue ? 'active' : ''}`.trim();
+    if (opt.id) {
+      btn.id = opt.id;
+    }
     btn.textContent = opt.label;
-    btn.setAttribute('role', 'radio');
-    btn.setAttribute('aria-checked', String(opt.value === initialValue));
+    btn.setAttribute('role', variant === 'tabs' ? 'tab' : 'radio');
+    btn.setAttribute(variant === 'tabs' ? 'aria-selected' : 'aria-checked', String(opt.value === initialValue));
 
     btn.addEventListener('click', () => {
       api.setValue(opt.value);
@@ -141,24 +148,28 @@ export function createSegmentedControl<T extends string>({
     container.appendChild(btn);
   });
 
-  primitiveInstance.subscribe(() => {
+  const syncButtons = () => {
     const state = primitiveInstance.get() as { value: string };
+    const attr = variant === 'tabs' ? 'aria-selected' : 'aria-checked';
     buttons.forEach(({ btn, val }) => {
       const active = val === state.value;
       btn.classList.toggle('active', active);
-      btn.setAttribute('aria-checked', String(active));
+      btn.setAttribute(attr, String(active));
     });
-  });
+  };
+
+  primitiveInstance.subscribe(syncButtons);
 
   return {
     setValue(val: T) {
       api.setValue(val);
-      const state = primitiveInstance.get() as { value: string };
-      buttons.forEach(({ btn, val: itemVal }) => {
-        const active = itemVal === state.value;
-        btn.classList.toggle('active', active);
-        btn.setAttribute('aria-checked', String(active));
-      });
+      syncButtons();
+    },
+    setOptionLabel(val: T, label: string) {
+      const match = buttons.find((b) => b.val === val);
+      if (match) {
+        match.btn.textContent = label;
+      }
     },
     getValue() {
       return api.getValue() as T;
@@ -172,6 +183,7 @@ export interface SliderProps {
   max: number;
   initialValue: number;
   label: string;
+  inline?: boolean;
   onChange: (value: number) => void;
 }
 
@@ -181,6 +193,7 @@ export function createSlider({
   max,
   initialValue,
   label,
+  inline = false,
   onChange
 }: SliderProps) {
   const primitiveInstance = sliderPrimitive({
@@ -197,13 +210,23 @@ export function createSlider({
   const inputId = 'slider-input-' + Math.random().toString(36).substring(2, 7);
   const initialPercent = Math.max(0, Math.min(100, Math.round(((initialValue - min) / (max - min)) * 100)));
 
-  container.innerHTML = `
-    <label class="control-label" for="${inputId}">
-      <span>${label}</span>
-      <span class="slider-display">${initialValue}</span>
-    </label>
-    <input type="range" id="${inputId}" class="range-slider" min="${min}" max="${max}" value="${initialValue}" style="--slider-fill: ${initialPercent}%;" />
-  `;
+  if (inline) {
+    container.innerHTML = `
+      <div class="inline-slider-wrap">
+        <label class="inline-slider-label" for="${inputId}">${label}</label>
+        <input type="range" id="${inputId}" class="range-slider" min="${min}" max="${max}" value="${initialValue}" style="--slider-fill: ${initialPercent}%;" />
+        <span class="slider-display">${initialValue}</span>
+      </div>
+    `;
+  } else {
+    container.innerHTML = `
+      <label class="control-label" for="${inputId}">
+        <span>${label}</span>
+        <span class="slider-display">${initialValue}</span>
+      </label>
+      <input type="range" id="${inputId}" class="range-slider" min="${min}" max="${max}" value="${initialValue}" style="--slider-fill: ${initialPercent}%;" />
+    `;
+  }
 
   const input = container.querySelector('input') as HTMLInputElement;
   const display = container.querySelector('.slider-display') as HTMLElement;
@@ -304,12 +327,14 @@ export function createToggleSwitch({
 export interface BrushPaletteProps {
   container: HTMLElement;
   initialBrush: ContributionLevel;
+  showLabel?: boolean;
   onChange: (level: ContributionLevel) => void;
 }
 
 export function createBrushPalette({
   container,
   initialBrush,
+  showLabel = false,
   onChange
 }: BrushPaletteProps) {
   const primitiveInstance = brushPalettePrimitive({
@@ -322,17 +347,21 @@ export function createBrushPalette({
   };
 
   container.className = 'brush-palette';
-  container.innerHTML = `<span class="brush-palette-label">Brush:</span>`;
+  container.setAttribute('role', 'radiogroup');
+  container.setAttribute('aria-label', 'Brush shade');
+  container.innerHTML = showLabel ? `<span class="brush-palette-label">Brush</span>` : '';
 
   const levels: ContributionLevel[] = [0, 1, 2, 3, 4];
-  const chips: { el: HTMLElement; level: ContributionLevel }[] = [];
+  const chips: { el: HTMLButtonElement; level: ContributionLevel }[] = [];
 
   levels.forEach((lvl) => {
     const chip = document.createElement('button');
     chip.type = 'button';
-    chip.className = `brush-chip brush-${lvl} ${lvl === initialBrush ? 'active' : ''}`;
-    chip.textContent = lvl === 0 ? '✕' : String(lvl);
-    chip.title = lvl === 0 ? 'Erase (Level 0)' : `Level ${lvl}`;
+    chip.className = `brush-chip brush-${lvl} ${lvl === initialBrush ? 'active' : ''}`.trim();
+    chip.setAttribute('role', 'radio');
+    chip.setAttribute('aria-checked', String(lvl === initialBrush));
+    chip.setAttribute('aria-label', lvl === 0 ? 'Erase (shortcut 0)' : `Shade level ${lvl} (shortcut ${lvl})`);
+    chip.title = lvl === 0 ? 'Erase (0)' : `Shade Level ${lvl} (${lvl})`;
 
     chip.addEventListener('click', () => {
       api.setBrush(lvl);
@@ -343,19 +372,21 @@ export function createBrushPalette({
     container.appendChild(chip);
   });
 
-  primitiveInstance.subscribe(() => {
+  const syncChips = () => {
     const state = primitiveInstance.get() as { brush: ContributionLevel };
     chips.forEach(({ el, level }) => {
-      el.classList.toggle('active', level === state.brush);
+      const active = level === state.brush;
+      el.classList.toggle('active', active);
+      el.setAttribute('aria-checked', String(active));
     });
-  });
+  };
+
+  primitiveInstance.subscribe(syncChips);
 
   return {
     setBrush(level: ContributionLevel) {
       api.setBrush(level);
-      chips.forEach(({ el, level: chipLvl }) => {
-        el.classList.toggle('active', chipLvl === level);
-      });
+      syncChips();
     },
     getBrush() {
       return api.getBrush();

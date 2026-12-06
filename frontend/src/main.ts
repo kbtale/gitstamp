@@ -24,7 +24,7 @@ import {
   createBrushPalette
 } from './modules/ui-components';
 import { renderTextToMatrix } from './modules/pixel-text';
-import { STARTER_PRESETS, StarterPreset } from './modules/starter-presets';
+import { PRESET_CATEGORIES, PresetCategory, STARTER_PRESETS, StarterPreset } from './modules/starter-presets';
 import { parseArtMatrix, serializeArtMatrix } from './modules/art-io';
 import { showToast } from './modules/toast';
 import { showConfirmDialog } from './modules/confirm-dialog';
@@ -45,7 +45,7 @@ const DEFAULT_CLIENT_ID = (import.meta as any).env?.VITE_GITHUB_APP_CLIENT_ID ||
 const DEFAULT_APP_SLUG = (import.meta as any).env?.VITE_GITHUB_APP_SLUG || 'gitstamp-art';
 const STUDIO_DRAFT_KEY = 'gitstamp_studio_draft_v1';
 
-type SourceTab = 'text' | 'presets' | 'image';
+type SourceTab = 'text' | 'presets' | 'image' | 'layers';
 
 let activeClientId: string = DEFAULT_CLIENT_ID;
 let activeAppSlug: string = DEFAULT_APP_SLUG;
@@ -57,7 +57,9 @@ let currentViewMode: 'profile' | 'editor' = 'profile';
 let activeSourceTab: SourceTab = 'text';
 let activeTextSpacing: number = 1;
 let activePresetId: string | null = null;
-let highlightBounds: boolean = true;
+let activePresetCategory: 'All' | PresetCategory = 'All';
+let presetSearchQuery: string = '';
+let highlightBounds: boolean = false;
 let userProfileCalendar: ContributionLevel[][] | null = null;
 let userTotalContributions: number | null = null;
 let showProfileContributions: boolean = true;
@@ -75,9 +77,7 @@ const authStatusContainer = document.getElementById('auth-status-container') as 
 const btnOpenAuth = document.getElementById('btn-open-auth') as HTMLButtonElement;
 const btnOpenDeploy = document.getElementById('btn-open-deploy') as HTMLButtonElement;
 const btnOpenDeployPill = document.getElementById('btn-open-deploy-pill') as HTMLButtonElement;
-const btnStageDeploy = document.getElementById('btn-stage-deploy') as HTMLButtonElement;
 const headerRepoPillText = document.getElementById('header-repo-pill-text') as HTMLElement;
-const headerRepoDot = document.getElementById('header-repo-dot') as HTMLElement;
 
 const btnAddArtwork = document.getElementById('btn-add-artwork') as HTMLButtonElement;
 const artworkItemsList = document.getElementById('artwork-items-list') as HTMLElement;
@@ -91,10 +91,25 @@ const sourceTabsContainer = document.getElementById('source-tabs-container') as 
 const tabPanelText = document.getElementById('tab-panel-text') as HTMLElement;
 const tabPanelPresets = document.getElementById('tab-panel-presets') as HTMLElement;
 const tabPanelImage = document.getElementById('tab-panel-image') as HTMLElement;
+const tabPanelLayers = document.getElementById('tab-panel-layers') as HTMLElement;
 const textSpacingContainer = document.getElementById('text-spacing-container') as HTMLElement;
 const quickWordsRow = document.getElementById('quick-words-row') as HTMLElement;
 const pixelTextInput = document.getElementById('pixel-text-input') as HTMLInputElement;
 const presetGallery = document.getElementById('preset-gallery') as HTMLElement;
+const presetCategoryBar = document.getElementById('preset-category-bar') as HTMLElement;
+const presetSearchInput = document.getElementById('preset-search-input') as HTMLInputElement;
+const presetCountLabel = document.getElementById('preset-count-label') as HTMLElement;
+const btnRandomPreset = document.getElementById('btn-random-preset') as HTMLButtonElement;
+const btnOpenShortcuts = document.getElementById('btn-open-shortcuts') as HTMLButtonElement;
+const btnStatusShortcuts = document.getElementById('btn-status-shortcuts') as HTMLButtonElement;
+const shortcutsModalBackdrop = document.getElementById('shortcuts-modal-backdrop') as HTMLElement;
+const btnCloseShortcuts = document.getElementById('btn-close-shortcuts') as HTMLButtonElement;
+const btnStepDesign = document.getElementById('btn-step-design') as HTMLButtonElement;
+const btnStepPreview = document.getElementById('btn-step-preview') as HTMLButtonElement;
+const btnStepDeploy = document.getElementById('btn-step-deploy') as HTMLButtonElement;
+const btnFooterDeploy = document.getElementById('btn-footer-deploy') as HTMLButtonElement;
+const btnCopyAgentPrompt = document.getElementById('btn-copy-agent-prompt') as HTMLButtonElement;
+const agentPromptText = document.getElementById('agent-prompt-text') as HTMLElement;
 
 const modeContainer = document.getElementById('mode-control-container') as HTMLElement;
 const thresholdContainer = document.getElementById('threshold-control-container') as HTMLElement;
@@ -133,7 +148,6 @@ const graphDimensionsDisplay = document.getElementById('graph-dimensions-display
 const activeCellsStat = document.getElementById('active-cells-stat') as HTMLElement;
 const profileTotalCommits = document.getElementById('profile-total-commits') as HTMLElement;
 const yearSelectorContainer = document.getElementById('year-selector-container') as HTMLElement;
-const stagePlanSummary = document.getElementById('stage-plan-summary') as HTMLElement;
 
 const deployDrawerBackdrop = document.getElementById('deploy-drawer-backdrop') as HTMLElement;
 const btnCloseDeployDrawer = document.getElementById('btn-close-deploy-drawer') as HTMLButtonElement;
@@ -242,14 +256,25 @@ function switchSourceTab(tab: SourceTab) {
   tabPanelText.hidden = tab !== 'text';
   tabPanelPresets.hidden = tab !== 'presets';
   tabPanelImage.hidden = tab !== 'image';
+  tabPanelLayers.hidden = tab !== 'layers';
+}
+
+function syncQuickWordPills() {
+  const current = pixelTextInput.value.trim().toUpperCase();
+  quickWordsRow.querySelectorAll<HTMLButtonElement>('.word-pill').forEach((btn) => {
+    const match = (btn.dataset.word || '').toUpperCase() === current && activePresetId === null;
+    btn.classList.toggle('is-selected', match);
+  });
 }
 
 const sourceTabsControl = createSegmentedControl<SourceTab>({
   container: sourceTabsContainer,
+  variant: 'tabs',
   options: [
     { label: 'Text', value: 'text' },
-    { label: 'Presets', value: 'presets' },
-    { label: 'Image', value: 'image' }
+    { label: `Presets (${STARTER_PRESETS.length})`, value: 'presets' },
+    { label: 'Image', value: 'image' },
+    { label: `Layers (${artworkItems.length})`, value: 'layers' }
   ],
   initialValue: activeSourceTab,
   onChange: (tab) => {
@@ -260,8 +285,8 @@ const sourceTabsControl = createSegmentedControl<SourceTab>({
 createSegmentedControl<'1' | '2'>({
   container: textSpacingContainer,
   options: [
-    { label: 'Compact (1px)', value: '1' },
-    { label: 'Wide (2px)', value: '2' }
+    { label: '1px', value: '1' },
+    { label: '2px', value: '2' }
   ],
   initialValue: '1',
   onChange: (val) => {
@@ -322,7 +347,8 @@ const widthSlider = createSlider({
   min: 1,
   max: 53,
   initialValue: initialShowcaseMatrix[0].length,
-  label: 'Columns Width',
+  label: 'Width',
+  inline: true,
   onChange: (cols) => {
     const item = getActiveArtwork();
     item.width = cols;
@@ -347,9 +373,10 @@ createSegmentedControl<'profile' | 'editor'>({
   }
 });
 
-createBrushPalette({
+const brushPaletteControl = createBrushPalette({
   container: brushContainer,
   initialBrush: 4,
+  showLabel: false,
   onChange: (brush) => {
     matrixStore.setActiveBrush(brush);
   }
@@ -430,17 +457,35 @@ function renderCurrentView(matrix: ContributionLevel[][]) {
     userTotalContributions
   });
   const activeCount = countActiveCells(matrix);
-  activeCellsStat.textContent = `${activeCount} active ${activeCount === 1 ? 'cell' : 'cells'}`;
+  let weightedTotal = 0;
+  const weights: Record<ContributionLevel, number> = { 0: 0, 1: 1, 2: 2, 3: 3, 4: 5 };
+  for (const row of matrix) {
+    for (const lvl of row) {
+      weightedTotal += weights[lvl] || 0;
+    }
+  }
+  activeCellsStat.textContent = `${activeCount} active ${activeCount === 1 ? 'cell' : 'cells'} · ${weightedTotal.toLocaleString()} contributions`;
   updateHistoryButtons();
 }
 
 function openDeployDrawer() {
+  closeShortcutsModal();
   deployDrawerBackdrop.hidden = false;
   btnCloseDeployDrawer.focus();
 }
 
 function closeDeployDrawer() {
   deployDrawerBackdrop.hidden = true;
+}
+
+function openShortcutsModal() {
+  closeDeployDrawer();
+  shortcutsModalBackdrop.hidden = false;
+  btnCloseShortcuts.focus();
+}
+
+function closeShortcutsModal() {
+  shortcutsModalBackdrop.hidden = true;
 }
 
 function triggerUploadForArtwork(id: string) {
@@ -476,6 +521,7 @@ function clearArtworkImage(id: string) {
 }
 
 function renderArtworkItemsList() {
+  sourceTabsControl.setOptionLabel('layers', `Layers (${artworkItems.length})`);
   if (!artworkItemsList) {
     return;
   }
@@ -673,12 +719,10 @@ function renderDeployPlan() {
     empty.textContent = 'No years assigned yet. Select at least one year on an artwork.';
     deployPlanContainer.appendChild(empty);
     btnDeploy.disabled = true;
-    stagePlanSummary.textContent = 'Select a target year on any artwork to deploy.';
     return;
   }
 
   btnDeploy.disabled = false;
-  stagePlanSummary.textContent = `${assignedYears.length} ${assignedYears.length === 1 ? 'year' : 'years'} assigned (${assignedYears.join(', ')}). Weekly self-centering workflow included.`;
 
   for (const yr of assignedYears) {
     const owner = getArtworkForYear(yr);
@@ -816,56 +860,154 @@ function applyMatrixToActiveArtwork(matrix: ContributionLevel[][], label?: strin
 function applyLivePixelText() {
   const text = pixelTextInput.value.trim();
   if (!text) {
+    syncQuickWordPills();
     return;
   }
   activePresetId = null;
-  renderPresetGallery();
+  syncPresetSelection();
+  syncQuickWordPills();
   const activeBrush = matrixStore.getActiveBrush();
   const shade: ContributionLevel = activeBrush > 0 ? activeBrush : 4;
   const matrix = renderTextToMatrix(text, { shade, spacing: activeTextSpacing, maxWidth: 53 });
   applyMatrixToActiveArtwork(matrix, text.toUpperCase());
 }
 
+function getFilteredPresets(): StarterPreset[] {
+  const query = presetSearchQuery.trim().toLowerCase();
+  return STARTER_PRESETS.filter((preset) => {
+    if (activePresetCategory !== 'All' && preset.category !== activePresetCategory) {
+      return false;
+    }
+    if (!query) {
+      return true;
+    }
+    return (
+      preset.name.toLowerCase().includes(query) ||
+      preset.category.toLowerCase().includes(query) ||
+      preset.id.toLowerCase().includes(query)
+    );
+  });
+}
+
+function buildPresetMiniSvg(matrix: ContributionLevel[][]): string {
+  const cols = matrix[0]?.length || 1;
+  const vbW = cols * 5 - 1;
+  const parts: string[] = [];
+  for (let r = 0; r < 7; r++) {
+    const y = r * 5;
+    for (let c = 0; c < cols; c++) {
+      const lvl = matrix[r][c];
+      if (lvl > 0) {
+        parts.push(`<rect x="${c * 5}" y="${y}" width="4" height="4" rx="1" class="preset-px-${lvl}"/>`);
+      }
+    }
+  }
+  return `<svg class="preset-mini-svg" viewBox="0 0 ${vbW} 34" preserveAspectRatio="xMidYMid meet" aria-hidden="true">${parts.join('')}</svg>`;
+}
+
+function syncPresetSelection() {
+  if (!presetGallery) {
+    return;
+  }
+  presetGallery.querySelectorAll<HTMLButtonElement>('.preset-chip').forEach((btn) => {
+    btn.classList.toggle('is-selected', btn.dataset.presetId === activePresetId);
+  });
+}
+
+function applyPreset(preset: StarterPreset) {
+  activePresetId = preset.id;
+  syncPresetSelection();
+  syncQuickWordPills();
+  applyMatrixToActiveArtwork(preset.matrix, preset.name);
+}
+
+function renderPresetCategoryBar() {
+  if (!presetCategoryBar) {
+    return;
+  }
+  presetCategoryBar.innerHTML = '';
+  const categories: Array<'All' | PresetCategory> = ['All', ...PRESET_CATEGORIES];
+  const fragment = document.createDocumentFragment();
+
+  for (const cat of categories) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `preset-cat-pill ${activePresetCategory === cat ? 'is-active' : ''}`.trim();
+    btn.dataset.category = cat;
+    btn.textContent = cat;
+    btn.addEventListener('click', () => {
+      if (activePresetCategory === cat) {
+        return;
+      }
+      activePresetCategory = cat;
+      renderPresetCategoryBar();
+      renderPresetGallery();
+    });
+    fragment.appendChild(btn);
+  }
+
+  presetCategoryBar.appendChild(fragment);
+}
+
 function renderPresetGallery() {
   if (!presetGallery) {
     return;
   }
+  const filtered = getFilteredPresets();
+  if (presetCountLabel) {
+    presetCountLabel.textContent =
+      filtered.length === STARTER_PRESETS.length
+        ? `${STARTER_PRESETS.length} total`
+        : `${filtered.length} / ${STARTER_PRESETS.length}`;
+  }
+
   presetGallery.innerHTML = '';
 
-  STARTER_PRESETS.forEach((preset: StarterPreset) => {
+  if (filtered.length === 0) {
+    const empty = document.createElement('div');
+    empty.className = 'preset-empty-state';
+    empty.textContent = 'No presets match that search. Try another keyword or switch to All.';
+    presetGallery.appendChild(empty);
+    return;
+  }
+
+  const fragment = document.createDocumentFragment();
+
+  for (const preset of filtered) {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = `preset-chip ${activePresetId === preset.id ? 'is-selected' : ''}`.trim();
-    btn.title = `Load ${preset.name} preset`;
+    btn.dataset.presetId = preset.id;
+    btn.title = `Load ${preset.name} (${preset.category})`;
 
-    const mini = document.createElement('span');
-    mini.className = 'preset-mini-grid';
-    mini.setAttribute('aria-hidden', 'true');
-    const cols = Math.min(12, preset.matrix[0].length);
-    mini.style.gridTemplateColumns = `repeat(${cols}, 3.5px)`;
-    for (let r = 0; r < 7; r++) {
-      for (let c = 0; c < cols; c++) {
-        const srcCol = Math.floor((c / cols) * preset.matrix[0].length);
-        const dot = document.createElement('span');
-        dot.className = `preset-dot cell-level-${preset.matrix[r][srcCol]}`;
-        mini.appendChild(dot);
-      }
-    }
+    const thumb = document.createElement('span');
+    thumb.className = 'preset-thumb-box';
+    thumb.setAttribute('aria-hidden', 'true');
+    thumb.innerHTML = buildPresetMiniSvg(preset.matrix);
+
+    const meta = document.createElement('span');
+    meta.className = 'preset-chip-meta';
 
     const label = document.createElement('span');
     label.className = 'preset-chip-label';
     label.textContent = preset.name;
 
-    btn.appendChild(mini);
-    btn.appendChild(label);
+    const dims = document.createElement('span');
+    dims.className = 'preset-chip-dims';
+    dims.textContent = `7×${preset.matrix[0].length}`;
+
+    meta.appendChild(label);
+    meta.appendChild(dims);
+
+    btn.appendChild(thumb);
+    btn.appendChild(meta);
     btn.addEventListener('click', () => {
-      activePresetId = preset.id;
-      renderPresetGallery();
-      applyMatrixToActiveArtwork(preset.matrix, preset.name);
-      showToast(`Loaded "${preset.name}" preset`, 'info', 2000);
+      applyPreset(preset);
     });
-    presetGallery.appendChild(btn);
-  });
+    fragment.appendChild(btn);
+  }
+
+  presetGallery.appendChild(fragment);
 }
 
 async function handleFileUpload(file: File, targetId: string = activeArtworkId) {
@@ -926,7 +1068,7 @@ async function handleFileUpload(file: File, targetId: string = activeArtworkId) 
     switchSourceTab('image');
     syncSidebarToActiveArtwork();
     renderArtworkItemsList();
-    renderPresetGallery();
+    syncPresetSelection();
     renderYearSelector();
     renderDeployPlan();
     await loadUserContributions(activePreviewYear);
@@ -1211,7 +1353,7 @@ async function checkExistingUserRepo() {
     if (existing) {
       repoStatusBadge.textContent = 'Repo Connected';
       repoStatusBadge.classList.add('is-connected');
-      headerRepoDot.classList.add('is-online');
+      btnOpenDeployPill.classList.add('is-connected');
 
       const shouldLoad = await showConfirmDialog({
         title: 'Load existing GitStamp art?',
@@ -1277,12 +1419,12 @@ async function checkExistingUserRepo() {
     } else {
       repoStatusBadge.textContent = 'New Repo';
       repoStatusBadge.classList.remove('is-connected');
-      headerRepoDot.classList.remove('is-online');
+      btnOpenDeployPill.classList.remove('is-connected');
     }
   } catch {
     repoStatusBadge.textContent = 'Public Repo';
     repoStatusBadge.classList.remove('is-connected');
-    headerRepoDot.classList.remove('is-online');
+    btnOpenDeployPill.classList.remove('is-connected');
   }
 }
 
@@ -1317,7 +1459,7 @@ function updateAuthDisplay() {
     btnOpenAuth.style.display = 'inline-flex';
     repoStatusBadge.textContent = 'Public Repo';
     repoStatusBadge.classList.remove('is-connected');
-    headerRepoDot.classList.remove('is-online');
+    btnOpenDeployPill.classList.remove('is-connected');
     appInstallStatus = null;
     updateAppInstallBanner();
     userProfileCalendar = null;
@@ -1357,11 +1499,83 @@ matrixStore.subscribe((matrix) => {
 
 btnOpenDeploy.addEventListener('click', openDeployDrawer);
 btnOpenDeployPill.addEventListener('click', openDeployDrawer);
-btnStageDeploy.addEventListener('click', openDeployDrawer);
+btnStepDeploy?.addEventListener('click', openDeployDrawer);
+btnFooterDeploy?.addEventListener('click', openDeployDrawer);
 btnCloseDeployDrawer.addEventListener('click', closeDeployDrawer);
 deployDrawerBackdrop.addEventListener('click', (e) => {
   if (e.target === deployDrawerBackdrop) {
     closeDeployDrawer();
+  }
+});
+
+btnStepDesign?.addEventListener('click', () => {
+  sourceTabsControl.setValue('text');
+  switchSourceTab('text');
+  pixelTextInput.focus();
+  pixelTextInput.select();
+});
+
+btnStepPreview?.addEventListener('click', async () => {
+  if (!currentUser) {
+    saveStudioDraft();
+    const redirectUri = window.location.origin + window.location.pathname;
+    await initiatePkceLogin({
+      clientId: activeClientId,
+      redirectUri
+    });
+    return;
+  }
+  graphPreviewContainer.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  showToast(`Previewing live graph for @${currentUser.login}`, 'info', 2400);
+});
+
+btnCopyAgentPrompt?.addEventListener('click', async () => {
+  const prompt = (agentPromptText?.textContent || '').trim();
+  if (!prompt) {
+    return;
+  }
+  try {
+    await navigator.clipboard.writeText(prompt);
+    const original = btnCopyAgentPrompt.textContent;
+    btnCopyAgentPrompt.textContent = 'Copied';
+    showToast('Copied AI agent prompt to clipboard', 'success', 2400);
+    window.setTimeout(() => {
+      btnCopyAgentPrompt.textContent = original || 'Copy Prompt';
+    }, 1800);
+  } catch {
+    showToast('Select and copy the prompt text directly.', 'info');
+  }
+});
+
+const navLinks = Array.from(document.querySelectorAll<HTMLAnchorElement>('.nav-link[data-nav-section]'));
+if ('IntersectionObserver' in window && navLinks.length > 0) {
+  const sectionObserver = new IntersectionObserver(
+    (entries) => {
+      for (const entry of entries) {
+        if (entry.isIntersecting) {
+          const id = entry.target.id;
+          navLinks.forEach((link) => {
+            link.classList.toggle('is-active', link.dataset.navSection === id);
+          });
+        }
+      }
+    },
+    { rootMargin: '-35% 0px -55% 0px' }
+  );
+  navLinks.forEach((link) => {
+    const target = link.dataset.navSection ? document.getElementById(link.dataset.navSection) : null;
+    if (target) {
+      sectionObserver.observe(target);
+    }
+  });
+}
+
+btnOpenShortcuts.addEventListener('click', openShortcutsModal);
+btnStatusShortcuts.addEventListener('click', openShortcutsModal);
+btnCloseShortcuts.addEventListener('click', closeShortcutsModal);
+shortcutsModalBackdrop.addEventListener('click', (e) => {
+  if (e.target === shortcutsModalBackdrop) {
+    closeShortcutsModal();
   }
 });
 
@@ -1400,6 +1614,26 @@ quickWordsRow.addEventListener('click', (e) => {
   }
   pixelTextInput.value = target.dataset.word;
   applyLivePixelText();
+});
+
+presetSearchInput?.addEventListener('input', () => {
+  presetSearchQuery = presetSearchInput.value;
+  renderPresetGallery();
+});
+
+btnRandomPreset?.addEventListener('click', () => {
+  const pool = getFilteredPresets();
+  const candidates = pool.length > 0 ? pool : STARTER_PRESETS;
+  if (candidates.length === 0) {
+    return;
+  }
+  const filteredPool = candidates.length > 1
+    ? candidates.filter((p) => p.id !== activePresetId)
+    : candidates;
+  const pick = filteredPool[Math.floor(Math.random() * filteredPool.length)];
+  applyPreset(pick);
+  const selectedEl = presetGallery.querySelector<HTMLButtonElement>(`.preset-chip[data-preset-id="${pick.id}"]`);
+  selectedEl?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
 });
 
 btnThemeToggle.addEventListener('click', () => {
@@ -1458,7 +1692,7 @@ jsonImportInput.addEventListener('change', async () => {
     const raw = await file.text();
     const { matrix, name } = parseArtMatrix(raw);
     activePresetId = null;
-    renderPresetGallery();
+    syncPresetSelection();
     applyMatrixToActiveArtwork(matrix, name || file.name.replace(/\.json$/i, ''));
     showToast('Imported artwork JSON', 'success', 2400);
   } catch (err: any) {
@@ -1467,26 +1701,67 @@ jsonImportInput.addEventListener('change', async () => {
 });
 
 document.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && !deployDrawerBackdrop.hidden) {
-    e.preventDefault();
-    closeDeployDrawer();
-    return;
+  if (e.key === 'Escape') {
+    if (!shortcutsModalBackdrop.hidden) {
+      e.preventDefault();
+      closeShortcutsModal();
+      return;
+    }
+    if (!deployDrawerBackdrop.hidden) {
+      e.preventDefault();
+      closeDeployDrawer();
+      return;
+    }
   }
   const target = e.target as HTMLElement | null;
   if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) {
     return;
   }
   const mod = e.ctrlKey || e.metaKey;
-  if (!mod) {
+  const key = e.key.toLowerCase();
+  if (mod) {
+    if (key === 'z' && !e.shiftKey) {
+      e.preventDefault();
+      matrixStore.undo();
+    } else if (key === 'y' || (key === 'z' && e.shiftKey)) {
+      e.preventDefault();
+      matrixStore.redo();
+    }
     return;
   }
-  const key = e.key.toLowerCase();
-  if (key === 'z' && !e.shiftKey) {
+  if (!deployDrawerBackdrop.hidden || !shortcutsModalBackdrop.hidden) {
+    return;
+  }
+  if (e.key === '?' || (e.key === '/' && e.shiftKey)) {
     e.preventDefault();
-    matrixStore.undo();
-  } else if (key === 'y' || (key === 'z' && e.shiftKey)) {
+    openShortcutsModal();
+  } else if (key >= '0' && key <= '4') {
+    const lvl = Number(key) as ContributionLevel;
+    matrixStore.setActiveBrush(lvl);
+    brushPaletteControl.setBrush(lvl);
+  } else if (e.key === 'ArrowLeft') {
     e.preventDefault();
-    matrixStore.redo();
+    matrixStore.nudge(-1, 0);
+  } else if (e.key === 'ArrowRight') {
+    e.preventDefault();
+    matrixStore.nudge(1, 0);
+  } else if (e.key === 'ArrowUp') {
+    e.preventDefault();
+    matrixStore.nudge(0, -1);
+  } else if (e.key === 'ArrowDown') {
+    e.preventDefault();
+    matrixStore.nudge(0, 1);
+  } else if (key === 'h') {
+    matrixStore.flipHorizontal();
+  } else if (key === 'v') {
+    matrixStore.flipVertical();
+  } else if (key === 'i') {
+    matrixStore.invert();
+  } else if (key === 'l') {
+    btnThemeToggle.click();
+  } else if (key === 'd') {
+    e.preventDefault();
+    openDeployDrawer();
   }
 });
 
@@ -1670,7 +1945,7 @@ btnUnstamp.addEventListener('click', async () => {
     });
     repoStatusBadge.textContent = 'New Repo';
     repoStatusBadge.classList.remove('is-connected');
-    headerRepoDot.classList.remove('is-online');
+    btnOpenDeployPill.classList.remove('is-connected');
     yearContributionsCache.clear();
     await loadUserContributions(activePreviewYear);
     showToast(`Deleted @${currentUser.login}/${repoName}. Stamped commits removed from your graph.`, 'success', 5500);
@@ -1728,6 +2003,7 @@ async function init() {
   switchSourceTab(activeSourceTab);
   syncSidebarToActiveArtwork();
   renderArtworkItemsList();
+  renderPresetCategoryBar();
   renderPresetGallery();
   renderYearSelector();
   renderDeployPlan();
