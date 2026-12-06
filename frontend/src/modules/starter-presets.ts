@@ -716,6 +716,718 @@ const GAMING_PRESETS: StarterPreset[] = [
   { id: 'invader-duo', name: 'Invader Duo', category: 'Gaming', matrix: tileMatrix(INVADER_BASE, 2, 4) },
   { id: 'invader-fleet', name: 'Invader Fleet', category: 'Gaming', matrix: tileMatrix(INVADER_BASE, 4, 2) },
   {
+    id: 'invaders-battle',
+    name: 'Invaders Wave',
+    category: 'Gaming',
+    matrix: parsePattern([
+      '.4...4...4...4...4...4...4...4...4...',
+      '444.444.444.444.444.444.444.444.444..',
+      '.4...4...4...4...4...4...4...4...4...',
+      '..................2..................',
+      '...333......333...2...333......333...',
+      '...3.3......3.3...4...3.3......3.3...',
+      '.................444.................'
+    ])
+  },
+  {
+    id: 'creeper',
+    name: 'Minecraft Creeper',
+    category: 'Gaming',
+    matrix: parsePattern([
+      '222222222',
+      '244222442',
+      '244222442',
+      '222444222',
+      '224444422',
+      '224424422',
+      '222222222'
+    ])
+  },
+  {
+    id: 'mc-creeper-trio',
+    name: 'Creeper Squad',
+    category: 'Gaming',
+    matrix: tileMatrix(
+      parsePattern([
+        '2222222',
+        '2442442',
+        '2442442',
+        '2244422',
+        '2444442',
+        '2422242',
+        '2222222'
+      ]),
+      3,
+      3
+    )
+  },
+  {
+    id: 'mc-pickaxe',
+    name: 'Diamond Pickaxe',
+    category: 'Gaming',
+    matrix: parsePattern([
+      '..44444',
+      '.443344',
+      '44..444',
+      '...34.4',
+      '..3....',
+      '.3.....',
+      '2......'
+    ])
+  },
+  {
+    id: 'mc-sword',
+    name: 'Diamond Sword',
+    category: 'Gaming',
+    matrix: parsePattern([
+      '.....44',
+      '....444',
+      '...444.',
+      '.3.44..',
+      '..33...',
+      '.2.3...',
+      '2......'
+    ])
+  },
+  {
+    id: 'mc-terrain',
+    name: 'Voxel World',
+    category: 'Gaming',
+    matrix: parsePattern([
+      '........................44..........',
+      '.......444..............44..........',
+      '......44444.........................',
+      '.......222........44444.............',
+      '444444422244444444444444444444444444',
+      '222222222222222222222222222222222222',
+      '111211121112111211121112111211121112'
+    ])
+  },
+  {
+    id: 'question-block',
+    name: 'Mario ? Block',
+    category: 'Gaming',
+    matrix: parsePattern([
+      '422222224',
+      '2..444..2',
+      '2.4...4.2',
+      '2....4..2',
+      '2...4...2',
+      '2...4...2',
+      '422222224'
+    ])
+  },
+  {
+    id: 'mario-level',
+    name: 'Mario World 1-1',
+    category: 'Gaming',
+    matrix: parsePattern([
+      '............444........................444...',
+      '....4.4.4...424........................44....',
+      '............444..................44444.4.....',
+      '.....................44444.......4...4.4.....',
+      '........333...........424........4...4.4.....',
+      '.......34343..........424........4...4.4.....',
+      '222222222222222222222222222222222222222222222'
+    ])
+  },
+  {
+    id: 'super-star',
+    name: 'Super Starman',
+    category: 'Gaming',
+    matrix: parsePattern([
+      '....4....',
+      '...444...',
+      '444444444',
+      '.4424244.',
+      '..42424..',
+      '.444.444.',
+      '44.....44'
+    ])
+  },
+  {
+    id: 'goomba',
+    name: 'Goomba',
+    category: 'Gaming',
+    matrix: parsePattern([
+      '...444...',
+      '..44444..',
+      '.4414144.',
+      '444444444',
+      '..22222..',
+      '.44...44.',
+      '444...444'
+    ])
+  },
+  {
+    id: 'fire-flower',
+    name: 'Fire Flower',
+    category: 'Gaming',
+    matrix: parsePattern([
+      '..44444..',
+      '.4424244.',
+      '.4424244.',
+      '..44444..',
+      '22..3..22',
+      '.2223222.',
+      '....3....'
+    ])
+  },
+  {
+    id: 'bullet-bill',
+    name: 'Bullet Bill',
+    category: 'Gaming',
+    matrix: parsePattern([
+      '....44444444...',
+      '..44444444444..',
+      '.4421444444442.',
+      '.44114444444412',
+      '.4444443344442.',
+      '..44444444444..',
+      '....44444444...'
+    ])
+  },
+  {
+    id: 'mushroom',
+    name: '1-UP Shroom',
+    category: 'Gaming',
+    matrix: parsePattern([
+      '..44444..',
+      '.4422444.',
+      '442244244',
+      '444444444',
+      '.3333333.',
+      '..34343..',
+      '..33333..'
+    ])
+  },
+  {
+    id: 'mario-pipe',
+    name: 'Warp Pipe',
+    category: 'Gaming',
+    matrix: parsePattern([
+      '444444444',
+      '424444344',
+      '444444444',
+      '.4244434.',
+      '.4244434.',
+      '.4244434.',
+      '.4244434.'
+    ])
+  },
+  {
+    id: 'flagpole',
+    name: 'Goal Flag',
+    category: 'Gaming',
+    matrix: parsePattern([
+      '.444444..',
+      '.44444...',
+      '.4444....',
+      '.4.......',
+      '.4.......',
+      '.4.......',
+      '444......'
+    ])
+  },
+  {
+    id: 'triforce',
+    name: 'Triforce',
+    category: 'Gaming',
+    matrix: parsePattern([
+      '.....4.....',
+      '....444....',
+      '...44444...',
+      '..4.....4..',
+      '.444...444.',
+      '44444.44444',
+      '...........'
+    ])
+  },
+  {
+    id: 'hylian-crest',
+    name: 'Hyrule Wings',
+    category: 'Gaming',
+    matrix: parsePattern([
+      '........4........',
+      '44.....444.....44',
+      '.444..44444..444.',
+      '..4444.4.4.4444..',
+      '...33444.44433...',
+      '.....3334333.....',
+      '........4........'
+    ])
+  },
+  {
+    id: 'master-sword',
+    name: 'Master Sword',
+    category: 'Gaming',
+    matrix: parsePattern([
+      '....4....',
+      '....4....',
+      '....4....',
+      '....4....',
+      '43.444.34',
+      '.3444443.',
+      '....2....'
+    ])
+  },
+  {
+    id: 'hylian-shield',
+    name: 'Hylian Shield',
+    category: 'Gaming',
+    matrix: parsePattern([
+      '444444444',
+      '422444224',
+      '424424424',
+      '422242224',
+      '.4244424.',
+      '..42424..',
+      '...444...'
+    ])
+  },
+  {
+    id: 'zelda-rupee',
+    name: 'Zelda Rupee',
+    category: 'Gaming',
+    matrix: parsePattern([
+      '...4...',
+      '..444..',
+      '.42444.',
+      '.42444.',
+      '.42434.',
+      '..434..',
+      '...4...'
+    ])
+  },
+  {
+    id: 'pikachu',
+    name: 'Pikachu',
+    category: 'Gaming',
+    matrix: parsePattern([
+      '44.....44....',
+      '.44...44...44',
+      '..44444...44.',
+      '.4414144..4..',
+      '.4244424.44..',
+      '..44444444...',
+      '..44...44....'
+    ])
+  },
+  {
+    id: 'pokeball',
+    name: 'Pokeball',
+    category: 'Gaming',
+    matrix: parsePattern([
+      '..44444..',
+      '.4444444.',
+      '444444444',
+      '222414222',
+      '111444111',
+      '.1111111.',
+      '..11111..'
+    ])
+  },
+  {
+    id: 'master-ball',
+    name: 'Master Ball',
+    category: 'Gaming',
+    matrix: parsePattern([
+      '..43434..',
+      '.3443443.',
+      '444444444',
+      '222414222',
+      '111444111',
+      '.1111111.',
+      '..11111..'
+    ])
+  },
+  {
+    id: 'pokeball-trio',
+    name: 'Starter Trio',
+    category: 'Gaming',
+    matrix: tileMatrix(
+      parsePattern([
+        '..444..',
+        '.44444.',
+        '4444444',
+        '2241422',
+        '1144411',
+        '.11111.',
+        '..111..'
+      ]),
+      3,
+      3
+    )
+  },
+  {
+    id: 'crewmate',
+    name: 'Among Us',
+    category: 'Gaming',
+    matrix: parsePattern([
+      '..4444..',
+      '.442222.',
+      '4442222.',
+      '4444444.',
+      '4444444.',
+      '.44..44.',
+      '.44..44.'
+    ])
+  },
+  {
+    id: 'crewmate-squad',
+    name: 'Crewmate Squad',
+    category: 'Gaming',
+    matrix: tileMatrix(
+      parsePattern([
+        '..4444.',
+        '.442222',
+        '4442222',
+        '4444444',
+        '4444444',
+        '.44..44',
+        '.44..44'
+      ]),
+      4,
+      2
+    )
+  },
+  {
+    id: 'hollow-knight',
+    name: 'Hollow Knight',
+    category: 'Gaming',
+    matrix: parsePattern([
+      '44.....44',
+      '444...444',
+      '.4444444.',
+      '.4414144.',
+      '.4414144.',
+      '..44444..',
+      '..34443..'
+    ])
+  },
+  {
+    id: 'silksong-hornet',
+    name: 'Silksong Mask',
+    category: 'Gaming',
+    matrix: parsePattern([
+      '4.......4',
+      '44.....44',
+      '.44...44.',
+      '.4444444.',
+      '..41414..',
+      '...444...',
+      '....4....'
+    ])
+  },
+  {
+    id: 'companion-cube',
+    name: 'Companion Cube',
+    category: 'Gaming',
+    matrix: parsePattern([
+      '442222244',
+      '432222234',
+      '22.4.4.22',
+      '224444422',
+      '22.444.22',
+      '432242234',
+      '442222244'
+    ])
+  },
+  {
+    id: 'dual-portals',
+    name: 'Dual Portals',
+    category: 'Gaming',
+    matrix: parsePattern([
+      '.22.......................44.',
+      '2..2........44...........4..4',
+      '2..2.......444...........4..4',
+      '2..2...2224444444........4..4',
+      '2..2......44..44.........4..4',
+      '2..2.....44....44........4..4',
+      '.22.......................44.'
+    ])
+  },
+  {
+    id: 'half-life-lambda',
+    name: 'Half-Life Lambda',
+    category: 'Gaming',
+    matrix: parsePattern([
+      '..34443..',
+      '.4.44..4.',
+      '4...4...4',
+      '4..4.4..4',
+      '4.4...4.4',
+      '.44...44.',
+      '..34443..'
+    ])
+  },
+  {
+    id: 'doom-helmet',
+    name: 'Doom Slayer',
+    category: 'Gaming',
+    matrix: parsePattern([
+      '..44444..',
+      '.4444444.',
+      '442222244',
+      '444222444',
+      '444444444',
+      '.4424244.',
+      '..44444..'
+    ])
+  },
+  {
+    id: 'energy-sword',
+    name: 'Energy Sword',
+    category: 'Gaming',
+    matrix: parsePattern([
+      '....44444444444..',
+      '..444333333334444',
+      '.4422............',
+      '4422.............',
+      '.4422............',
+      '..444333333334444',
+      '....44444444444..'
+    ])
+  },
+  {
+    id: 'kirby',
+    name: 'Kirby',
+    category: 'Gaming',
+    matrix: parsePattern([
+      '..44444..',
+      '.4444444.',
+      '444141444',
+      '444141444',
+      '.4244424.',
+      '..44444..',
+      '.333.333.'
+    ])
+  },
+  {
+    id: 'sonic-rings',
+    name: 'Sonic Rings',
+    category: 'Gaming',
+    matrix: parsePattern([
+      '..444....444....444....444....444..',
+      '.4...4..4...4..4...4..4...4..4...4.',
+      '4.....44.....44.....44.....44.....4',
+      '4.....44.....44.....44.....44.....4',
+      '4.....44.....44.....44.....44.....4',
+      '.4...4..4...4..4...4..4...4..4...4.',
+      '..444....444....444....444....444..'
+    ])
+  },
+  {
+    id: 'sonic-head',
+    name: 'Sonic Spikes',
+    category: 'Gaming',
+    matrix: parsePattern([
+      '44444444....',
+      '..44444444..',
+      '44444442444.',
+      '..4444424444',
+      '4444444444..',
+      '...444444...',
+      '.....444....'
+    ])
+  },
+  {
+    id: 'metroid-alien',
+    name: 'Metroid',
+    category: 'Gaming',
+    matrix: parsePattern([
+      '..4444444..',
+      '.442444244.',
+      '44224442244',
+      '44444244444',
+      '.444444444.',
+      '.4..4.4..4.',
+      '4...4.4...4'
+    ])
+  },
+  {
+    id: 'mega-buster',
+    name: 'Mega Buster',
+    category: 'Gaming',
+    matrix: parsePattern([
+      '..4444........................',
+      '.444444.......................',
+      '4442424444....44....44....44..',
+      '44444444444...44....44....44..',
+      '.444444444....................',
+      '..44..44......................',
+      '.444..444.....................'
+    ])
+  },
+  {
+    id: 'undertale-soul',
+    name: 'Undertale Soul',
+    category: 'Gaming',
+    matrix: parsePattern([
+      '2222222222222',
+      '2...........2',
+      '2...4...4...2',
+      '2..444.444..2',
+      '2...44444...2',
+      '2.....4.....2',
+      '2222222222222'
+    ])
+  },
+  {
+    id: 'sans-grin',
+    name: 'Sans Skull',
+    category: 'Gaming',
+    matrix: parsePattern([
+      '..4444444..',
+      '.444444444.',
+      '44114443444',
+      '44444144444',
+      '44141414144',
+      '.444444444.',
+      '..4444444..'
+    ])
+  },
+  {
+    id: 'pong-rally',
+    name: 'Pong Rally',
+    category: 'Gaming',
+    matrix: parsePattern([
+      '..................1..................',
+      '44...............14..................',
+      '44.............2..1..................',
+      '44...........1....1................44',
+      '..................1................44',
+      '..................1................44',
+      '..................1..................'
+    ])
+  },
+  {
+    id: 'snake-game',
+    name: 'Snake Arcade',
+    category: 'Gaming',
+    matrix: parsePattern([
+      '.....................................',
+      '....2233333333.......................',
+      '.............3..........3334444......',
+      '.............3..........3.....4..4...',
+      '.............333333333333............',
+      '.....................................',
+      '.....................................'
+    ])
+  },
+  {
+    id: 'flappy-bird',
+    name: 'Flappy Bird',
+    category: 'Gaming',
+    matrix: parsePattern([
+      '..........2222...........2222........',
+      '..........2222...........2222........',
+      '...444....2222.......................',
+      '..442444.............................',
+      '...444...................2222........',
+      '..........2222...........2222........',
+      '..........2222...........2222........'
+    ])
+  },
+  {
+    id: 'breakout-arcade',
+    name: 'Breakout',
+    category: 'Gaming',
+    matrix: parsePattern([
+      '444.444.444.444.444.444.444.444.444',
+      '333.333.333.....333.333.333.333.333',
+      '222.222.........222.222.222.222.222',
+      '...........4.......................',
+      '..........2........................',
+      '...................................',
+      '........4444444....................'
+    ])
+  },
+  {
+    id: 'dino-runner',
+    name: 'Dino Runner',
+    category: 'Gaming',
+    matrix: parsePattern([
+      '......4444............................',
+      '.....424444...........................',
+      '.....44444...........................4',
+      '4...44444..........4...............4.4',
+      '44.44444.........4.4.4.............444',
+      '.444444..........44444...............4',
+      '11411411111111111114111111111111111114'
+    ])
+  },
+  {
+    id: 'galaga-fighter',
+    name: 'Galaga Fighter',
+    category: 'Gaming',
+    matrix: parsePattern([
+      '.....4.....',
+      '....444....',
+      '..4.424.4..',
+      '..4444444..',
+      '4.4444444.4',
+      '4444.4.4444',
+      '4..4...4..4'
+    ])
+  },
+  {
+    id: 'ps-buttons',
+    name: 'PlayStation Icons',
+    category: 'Gaming',
+    matrix: parsePattern([
+      '...4......444....4...4...44444',
+      '..4.4....4...4....4.4....4...4',
+      '.4...4...4...4.....4.....4...4',
+      '4.....4..4...4....4.4....4...4',
+      '4444444...444....4...4...44444',
+      '..............................',
+      '..............................'
+    ])
+  },
+  {
+    id: 'nintendo-switch',
+    name: 'Switch Console',
+    category: 'Gaming',
+    matrix: parsePattern([
+      '.333.222222222.444.',
+      '3313.211111112.4444',
+      '3333.214444412.4144',
+      '3333.214444412.4444',
+      '3333.214444412.4444',
+      '3333.211111112.4444',
+      '.333.222222222.444.'
+    ])
+  },
+  {
+    id: 'game-boy',
+    name: 'Game Boy',
+    category: 'Gaming',
+    matrix: parsePattern([
+      '.4444444.',
+      '.4222224.',
+      '.4233324.',
+      '.4222224.',
+      '.4444444.',
+      '.4144414.',
+      '.4444444.'
+    ])
+  },
+  {
+    id: 'd20-die',
+    name: 'D20 RPG Die',
+    category: 'Gaming',
+    matrix: parsePattern([
+      '....4....',
+      '..44244..',
+      '442444244',
+      '424444424',
+      '442444244',
+      '..44244..',
+      '....4....'
+    ])
+  },
+  {
     id: 'pacman',
     name: 'Pac-Man',
     category: 'Gaming',
@@ -871,48 +1583,6 @@ const GAMING_PRESETS: StarterPreset[] = [
     ])
   },
   {
-    id: 'mushroom',
-    name: '1-UP Shroom',
-    category: 'Gaming',
-    matrix: parsePattern([
-      '..44444..',
-      '.4422444.',
-      '442244244',
-      '444444444',
-      '.3333333.',
-      '..34343..',
-      '..33333..'
-    ])
-  },
-  {
-    id: 'triforce',
-    name: 'Triforce',
-    category: 'Gaming',
-    matrix: parsePattern([
-      '.....4.....',
-      '....444....',
-      '...44444...',
-      '..4.....4..',
-      '.444...444.',
-      '44444.44444',
-      '...........'
-    ])
-  },
-  {
-    id: 'pokeball',
-    name: 'Pokeball',
-    category: 'Gaming',
-    matrix: parsePattern([
-      '..44444..',
-      '.4444444.',
-      '444444444',
-      '222414222',
-      '111444111',
-      '.1111111.',
-      '..11111..'
-    ])
-  },
-  {
     id: 'gamepad',
     name: 'Gamepad',
     category: 'Gaming',
@@ -1033,34 +1703,6 @@ const GAMING_PRESETS: StarterPreset[] = [
     ])
   },
   {
-    id: 'mario-pipe',
-    name: 'Warp Pipe',
-    category: 'Gaming',
-    matrix: parsePattern([
-      '444444444',
-      '424444344',
-      '444444444',
-      '.4244434.',
-      '.4244434.',
-      '.4244434.',
-      '.4244434.'
-    ])
-  },
-  {
-    id: 'flagpole',
-    name: 'Goal Flag',
-    category: 'Gaming',
-    matrix: parsePattern([
-      '.444444..',
-      '.44444...',
-      '.4444....',
-      '.4.......',
-      '.4.......',
-      '.4.......',
-      '444......'
-    ])
-  },
-  {
     id: 'shield-sword',
     name: 'Knight Crest',
     category: 'Gaming',
@@ -1073,10 +1715,7 @@ const GAMING_PRESETS: StarterPreset[] = [
       '..44444..',
       '...444...'
     ])
-  },
-  { id: 'gg-banner', name: 'GG WP', category: 'Gaming', matrix: renderTextToMatrix('GG WP', { shade: 4, spacing: 1 }) },
-  { id: 'level-up', name: 'LVL UP', category: 'Gaming', matrix: renderTextToMatrix('LVL UP', { shade: 4, spacing: 1 }) },
-  { id: 'one-up', name: '1UP!', category: 'Gaming', matrix: renderTextToMatrix('1UP!', { shade: 4, spacing: 1 }) }
+  }
 ];
 
 const NATURE_PRESETS: StarterPreset[] = [
@@ -1905,43 +2544,599 @@ const GEOMETRY_PRESETS: StarterPreset[] = [
 ];
 
 const DEV_PRESETS: StarterPreset[] = [
-  textPreset('gitstamp', 'GITSTAMP', 'Dev', 'GITSTAMP'),
-  textPreset('gitstamp-glow', 'GITSTAMP Glow', 'Dev', 'GITSTAMP', { gradient: 'center' }),
-  textPreset('ship-it', 'SHIP IT', 'Dev', 'SHIP IT'),
-  textPreset('build', 'BUILD', 'Dev', 'BUILD'),
-  textPreset('build-fade', 'BUILD Fade', 'Dev', 'BUILD', { gradient: 'horizontal' }),
-  textPreset('code', 'CODE', 'Dev', 'CODE'),
-  textPreset('hack', 'HACK', 'Dev', 'HACK'),
-  textPreset('deploy', 'DEPLOY', 'Dev', 'DEPLOY'),
-  textPreset('linux', 'LINUX', 'Dev', 'LINUX'),
-  textPreset('rust', 'RUST', 'Dev', 'RUST'),
-  textPreset('python', 'PYTHON', 'Dev', 'PYTHON'),
-  textPreset('typescript', 'TS / JS', 'Dev', 'TS / JS'),
-  textPreset('golang', 'GOLANG', 'Dev', 'GOLANG'),
-  textPreset('sql', 'SQL', 'Dev', 'SQL'),
-  textPreset('ai-dev', 'AI DEV', 'Dev', 'AI DEV'),
-  textPreset('llm', 'LLM', 'Dev', 'LLM'),
-  textPreset('devops', 'DEVOPS', 'Dev', 'DEVOPS'),
-  textPreset('cli', 'CLI >_', 'Dev', 'CLI >_'),
-  textPreset('api', 'API', 'Dev', 'API'),
-  textPreset('ssh', 'SSH', 'Dev', 'SSH'),
-  textPreset('vim', 'VIM', 'Dev', 'VIM'),
-  textPreset('http-404', '404', 'Dev', '404'),
-  textPreset('http-200', '200 OK', 'Dev', '200 OK'),
-  textPreset('lgtm', 'LGTM!', 'Dev', 'LGTM!'),
-  textPreset('wip', 'WIP', 'Dev', 'WIP'),
-  textPreset('merged', 'MERGED', 'Dev', 'MERGED'),
-  textPreset('zero-bugs', '0 BUGS', 'Dev', '0 BUGS'),
-  textPreset('open-src', 'OSS', 'Dev', 'OSS'),
-  textPreset('kernel', 'KERNEL', 'Dev', 'KERNEL'),
-  textPreset('docker', 'DOCKER', 'Dev', 'DOCKER'),
-  textPreset('dev-cloud', 'CLOUD', 'Dev', 'CLOUD'),
-  textPreset('git-push', 'GIT PUSH', 'Dev', 'GIT PUSH'),
-  textPreset('sudo', 'SUDO', 'Dev', 'SUDO'),
-  textPreset('hello-dev', 'HELLO', 'Dev', 'HELLO')
+  {
+    id: 'docker-whale',
+    name: 'Docker Whale',
+    category: 'Dev',
+    matrix: parsePattern([
+      '....33.33........',
+      '..33.33.33.33....',
+      '..............4..',
+      '4444444444444.44.',
+      '4442444444444444.',
+      '.4444444444444...',
+      '..4444444444.....'
+    ])
+  },
+  {
+    id: 'tux-linux',
+    name: 'Linux Tux',
+    category: 'Dev',
+    matrix: parsePattern([
+      '...444...',
+      '..41414..',
+      '..44244..',
+      '.4422244.',
+      '442222244',
+      '.4222224.',
+      '.333.333.'
+    ])
+  },
+  {
+    id: 'rust-ferris',
+    name: 'Rust Ferris',
+    category: 'Dev',
+    matrix: parsePattern([
+      '4.......4',
+      '44.444.44',
+      '.4444444.',
+      '441444144',
+      '.4444444.',
+      '4.44.44.4',
+      '4..4.4..4'
+    ])
+  },
+  {
+    id: 'go-gopher',
+    name: 'Go Gopher',
+    category: 'Dev',
+    matrix: parsePattern([
+      '44.....44',
+      '.4444444.',
+      '421444214',
+      '444424444',
+      '4442.2444',
+      '.4444444.',
+      '..44.44..'
+    ])
+  },
+  {
+    id: 'python-snakes',
+    name: 'Python Snakes',
+    category: 'Dev',
+    matrix: parsePattern([
+      '..44444..',
+      '..41444..',
+      '444444422',
+      '4444.2222',
+      '442222222',
+      '..22212..',
+      '..22222..'
+    ])
+  },
+  {
+    id: 'react-atom',
+    name: 'React Atom',
+    category: 'Dev',
+    matrix: parsePattern([
+      '..2.....2..',
+      '.2.3...3.2.',
+      '2...3.3...2',
+      '2....4....2',
+      '2...3.3...2',
+      '.2.3...3.2.',
+      '..2.....2..'
+    ])
+  },
+  {
+    id: 'k8s-helm',
+    name: 'Kubernetes Helm',
+    category: 'Dev',
+    matrix: parsePattern([
+      '....4....',
+      '.4.343.4.',
+      '..42424..',
+      '444444444',
+      '..42424..',
+      '.4.343.4.',
+      '....4....'
+    ])
+  },
+  {
+    id: 'git-metro',
+    name: 'Git Commit Graph',
+    category: 'Dev',
+    matrix: parsePattern([
+      '........42222422224..................',
+      '.......2...........2.................',
+      '4222242222242222242242222422222422224',
+      '.................2............2......',
+      '..................422224222224.......',
+      '.....................................',
+      '.....................................'
+    ])
+  },
+  {
+    id: 'pull-request',
+    name: 'Pull Request',
+    category: 'Dev',
+    matrix: parsePattern([
+      '44......2.44.',
+      '44.....24444.',
+      '2.......2.44.',
+      '2..........2.',
+      '2..........2.',
+      '44........44.',
+      '44........44.'
+    ])
+  },
+  {
+    id: 'git-rebase',
+    name: 'Git Rebase',
+    category: 'Dev',
+    matrix: parsePattern([
+      '...................................',
+      '....222222222222222222222222222....',
+      '...2...........................4...',
+      '44222244222244222244222244222244444',
+      '44....44....44....44....44.....4...',
+      '...................................',
+      '...................................'
+    ])
+  },
+  {
+    id: 'git-cherry-pick',
+    name: 'Cherry Pick',
+    category: 'Dev',
+    matrix: parsePattern([
+      '..........4..........',
+      '.........444.........',
+      '..........4..........',
+      '222442222242222244222',
+      '...................2.',
+      '........11411111111..',
+      '.....................'
+    ])
+  },
+  {
+    id: 'microchip-cpu',
+    name: 'Microchip CPU',
+    category: 'Dev',
+    matrix: parsePattern([
+      '..2.2.2..',
+      '.4444444.',
+      '242222242',
+      '242444242',
+      '242222242',
+      '.4444444.',
+      '..2.2.2..'
+    ])
+  },
+  {
+    id: 'server-rack',
+    name: 'Server Rack',
+    category: 'Dev',
+    matrix: parsePattern([
+      '33333333333',
+      '34.4..22223',
+      '33333333333',
+      '34.2..22223',
+      '33333333333',
+      '34.4..22223',
+      '33333333333'
+    ])
+  },
+  {
+    id: 'database-sql',
+    name: 'SQL Database',
+    category: 'Dev',
+    matrix: parsePattern([
+      '.4444444.',
+      '422222224',
+      '444444444',
+      '422222224',
+      '444444444',
+      '422222224',
+      '.4444444.'
+    ])
+  },
+  {
+    id: 'db-cluster',
+    name: 'DB Replication',
+    category: 'Dev',
+    matrix: parsePattern([
+      '.4444............3333.',
+      '422224...2222...322223',
+      '444444..2....2..333333',
+      '422224.2......2.......',
+      '444444..2....2..333333',
+      '422224...2222...322223',
+      '.4444............3333.'
+    ])
+  },
+  {
+    id: 'neural-network',
+    name: 'Neural Network',
+    category: 'Dev',
+    matrix: parsePattern([
+      '44....11..44....11....',
+      '44..11..1144..11..1144',
+      '..11......11........44',
+      '44....11..44....11....',
+      '44..11..1144..11..1144',
+      '..11......11........44',
+      '44........44..........'
+    ])
+  },
+  {
+    id: 'ai-transformer',
+    name: 'AI Transformer',
+    category: 'Dev',
+    matrix: parsePattern([
+      '2222222222222222222222222',
+      '2.......................2',
+      '2.4444..4444..4444..44442',
+      '4.42242242242242242242244',
+      '2.4444..4444..4444..44442',
+      '2.......................2',
+      '2222222222222222222222222'
+    ])
+  },
+  {
+    id: 'gpu-tensor',
+    name: 'GPU Tensor Core',
+    category: 'Dev',
+    matrix: parsePattern([
+      '44.44.44.44.44.44',
+      '44.44.44.44.44.44',
+      '.................',
+      '33.33.33.33.33.33',
+      '33.33.33.33.33.33',
+      '.................',
+      '22.22.22.22.22.22'
+    ])
+  },
+  {
+    id: 'terminal-window',
+    name: 'Terminal Window',
+    category: 'Dev',
+    matrix: parsePattern([
+      '424242222222222',
+      '2.............2',
+      '2..4..........2',
+      '2...4...4444..2',
+      '2..4..........2',
+      '2.............2',
+      '222222222222222'
+    ])
+  },
+  {
+    id: 'code-editor-ide',
+    name: 'Code Editor',
+    category: 'Dev',
+    matrix: parsePattern([
+      '3333333333333333333',
+      '3223..4444.2222...3',
+      '3223....333333....3',
+      '3223......44444...3',
+      '3223....2222.444..3',
+      '3223..44444.......3',
+      '3333333333333333333'
+    ])
+  },
+  {
+    id: 'vim-buffer',
+    name: 'Vim Buffer',
+    category: 'Dev',
+    matrix: parsePattern([
+      '44444444.2222....',
+      '..3333333333.....',
+      '4444.............',
+      '2................',
+      '2................',
+      '2................',
+      '44442222222222444'
+    ])
+  },
+  {
+    id: 'code-diff',
+    name: 'Git Diff +/-',
+    category: 'Dev',
+    matrix: parsePattern([
+      '222..222222222222',
+      '.................',
+      '.4...444444444444',
+      '444..444444444...',
+      '.4...444444444444',
+      '.................',
+      '222..222222222...'
+    ])
+  },
+  {
+    id: 'ci-pipeline',
+    name: 'CI/CD Pipeline',
+    category: 'Dev',
+    matrix: parsePattern([
+      '.444.....444.....444.....444.',
+      '44444...44444...44444...44444',
+      '44244222442442224424422244244',
+      '44444...44444...44444...44444',
+      '.444.....444.....444.....444.',
+      '.............................',
+      '.............................'
+    ])
+  },
+  {
+    id: 'uptime-bars',
+    name: 'Uptime 99.9%',
+    category: 'Dev',
+    matrix: makeGrid(43, (r, c) => {
+      if (c % 2 === 1) return 0;
+      if (r === 0 || r === 6) return 0;
+      if (c === 24) return 1;
+      return r === 1 ? 4 : 3;
+    })
+  },
+  {
+    id: 'api-gateway',
+    name: 'API Gateway',
+    category: 'Dev',
+    matrix: parsePattern([
+      '..............222444',
+      '.............2...444',
+      '444...4444..2.......',
+      '44422242242222222444',
+      '444...4444..2....444',
+      '.............2......',
+      '..............222444'
+    ])
+  },
+  {
+    id: 'load-balancer',
+    name: 'Load Balancer',
+    category: 'Dev',
+    matrix: parsePattern([
+      '...........222444',
+      '..........2...444',
+      '2222244..2.......',
+      '.....442222222444',
+      '2222244..2....444',
+      '..........2......',
+      '...........222444'
+    ])
+  },
+  {
+    id: 'container-pods',
+    name: 'Pod Cluster',
+    category: 'Dev',
+    matrix: parsePattern([
+      '444.444.444.444.444',
+      '424.424.424.424.424',
+      '444.444.444.444.444',
+      '...................',
+      '333.333.333.333.333',
+      '313.313.313.313.313',
+      '333.333.333.333.333'
+    ])
+  },
+  {
+    id: 'cloud-sync',
+    name: 'Cloud Sync',
+    category: 'Dev',
+    matrix: parsePattern([
+      '....33333....',
+      '..333333333..',
+      '.33343332333.',
+      '3334443222333',
+      '3333433323333',
+      '.33333333333.',
+      '.............'
+    ])
+  },
+  {
+    id: 'mech-keyboard',
+    name: 'Mech Keyboard',
+    category: 'Dev',
+    matrix: parsePattern([
+      '222222222222222222222',
+      '2.4.4.4.4.4.4.4.4.4.2',
+      '2.3.3.3.3.3.3.3.3.3.2',
+      '2.4.4.4.4.4.4.4.4.4.2',
+      '2.3.3.444444444.3.3.2',
+      '222222222222222222222',
+      '.....................'
+    ])
+  },
+  {
+    id: 'dev-laptop',
+    name: 'Dev Laptop',
+    category: 'Dev',
+    matrix: parsePattern([
+      '..333333333..',
+      '..3444.22.3..',
+      '..3..4444.3..',
+      '..3.333...3..',
+      '..333333333..',
+      '.44444444444.',
+      '4444444444444'
+    ])
+  },
+  {
+    id: 'dual-monitors',
+    name: 'Dual Monitors',
+    category: 'Dev',
+    matrix: parsePattern([
+      '333333333..333333333',
+      '344422..3..3..4444.3',
+      '3..3333.3..3.222...3',
+      '34444...3..3..3333.3',
+      '333333333..333333333',
+      '....4..........4....',
+      '..44444......44444..'
+    ])
+  },
+  {
+    id: 'floppy-disk',
+    name: 'Floppy Disk',
+    category: 'Dev',
+    matrix: parsePattern([
+      '44444444.',
+      '422442444',
+      '422442444',
+      '444444444',
+      '442222244',
+      '442444244',
+      '444444444'
+    ])
+  },
+  {
+    id: 'usb-trident',
+    name: 'USB Symbol',
+    category: 'Dev',
+    matrix: parsePattern([
+      '.......444....',
+      '......2.......',
+      '....22........',
+      '44222222222244',
+      '.......22.....',
+      '.........2....',
+      '..........444.'
+    ])
+  },
+  {
+    id: 'wifi-signal',
+    name: 'Wi-Fi Signal',
+    category: 'Dev',
+    matrix: parsePattern([
+      '..3333333..',
+      '.3.......3.',
+      '...44444...',
+      '..4.....4..',
+      '....444....',
+      '.....4.....',
+      '.....4.....'
+    ])
+  },
+  {
+    id: 'ssh-keypair',
+    name: 'SSH Keypair',
+    category: 'Dev',
+    matrix: parsePattern([
+      '.444...........',
+      '4...44444444444',
+      '.444.......4.4.',
+      '...............',
+      '...........222.',
+      '22222222222...2',
+      '.2.2.......222.'
+    ])
+  },
+  {
+    id: 'firewall-shield',
+    name: 'Firewall',
+    category: 'Dev',
+    matrix: parsePattern([
+      '33.33.33...44444.',
+      '33.33.33..4422244',
+      '.33.33.3..4424244',
+      '33.33.33..4422244',
+      '33.33.33...44444.',
+      '.33.33.3....444..',
+      '33.33.33.....4...'
+    ])
+  },
+  {
+    id: 'bug-squash',
+    name: 'Debugger',
+    category: 'Dev',
+    matrix: parsePattern([
+      '..33333.....',
+      '.3..4..3....',
+      '3.44444.3...',
+      '3..444..3...',
+      '.3.4.4.34...',
+      '..33333..44.',
+      '..........44'
+    ])
+  },
+  {
+    id: 'curly-braces',
+    name: 'Curly Braces',
+    category: 'Dev',
+    matrix: parsePattern([
+      '..44.........44..',
+      '.4.............4.',
+      '.4.............4.',
+      '4...4..4..4.....4',
+      '.4.............4.',
+      '.4.............4.',
+      '..44.........44..'
+    ])
+  },
+  {
+    id: 'lambda-fp',
+    name: 'Lambda Func',
+    category: 'Dev',
+    matrix: parsePattern([
+      '.44....',
+      '...4...',
+      '...4...',
+      '..4.4..',
+      '.4...4.',
+      '4.....4',
+      '4.....4'
+    ])
+  },
+  {
+    id: 'packet-stream',
+    name: 'Packet Stream',
+    category: 'Dev',
+    matrix: parsePattern([
+      '444.......................444',
+      '424.......................424',
+      '444..44...33...22...44....444',
+      '444..44...33...22...44....444',
+      '444.......................444',
+      '424.......................424',
+      '444.......................444'
+    ])
+  },
+  {
+    id: 'memory-heap',
+    name: 'Memory Heap',
+    category: 'Dev',
+    matrix: parsePattern([
+      '44444.222.4444444.3333.22.444',
+      '44444.222.4444444.3333.22.444',
+      '.............................',
+      '222.444444.333.22222.4444.333',
+      '222.444444.333.22222.4444.333',
+      '.............................',
+      '33333.444.2222.444444.333.444'
+    ])
+  },
+  {
+    id: 'dev-coffee-code',
+    name: 'Coffee & Code',
+    category: 'Dev',
+    matrix: parsePattern([
+      '.2.2...............4.....',
+      '............4.....4....4.',
+      '444444.....4.....4......4',
+      '4444444...4.....4.......4',
+      '4444444....4...4.......4.',
+      '444444......4.4.......4..',
+      '.4444....................'
+    ])
+  }
 ];
 
 const BANNER_PRESETS: StarterPreset[] = [
+  textPreset('gitstamp', 'GITSTAMP', 'Banners', 'GITSTAMP'),
+  textPreset('gitstamp-glow', 'GITSTAMP Glow', 'Banners', 'GITSTAMP', { gradient: 'center' }),
+  textPreset('ship-it', 'SHIP IT', 'Banners', 'SHIP IT'),
+  textPreset('build', 'BUILD', 'Banners', 'BUILD'),
+  textPreset('build-fade', 'BUILD Fade', 'Banners', 'BUILD', { gradient: 'horizontal' }),
   textPreset('hire-me', 'HIRE ME', 'Banners', 'HIRE ME'),
   textPreset('hi-2027', 'HI 2027', 'Banners', 'HI 2027'),
   textPreset('hi-2027-glow', 'HI 2027 Glow', 'Banners', 'HI 2027', { gradient: 'center' }),
