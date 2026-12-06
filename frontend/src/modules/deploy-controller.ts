@@ -8,7 +8,12 @@ import {
   starRepo,
   triggerWorkflow
 } from './github-api';
-import { generateReadme, generateRenderWorkflow, RENDER_MJS_TEMPLATE } from './templates';
+import {
+  generateArtworkPreviewSvg,
+  generateReadme,
+  generateRenderWorkflow,
+  RENDER_MJS_TEMPLATE
+} from './templates';
 
 export type StepStatus = 'pending' | 'running' | 'success' | 'error';
 
@@ -198,7 +203,7 @@ export async function deployArtworkToGithub(params: {
   }
   callbacks.onStep('repo', 'success', `1. Repository @${owner}/${repoName} ready`);
 
-  callbacks.onStep('files', 'running', '2. Committing engine files (art.json, render.mjs, workflow, README)…');
+  callbacks.onStep('files', 'running', '2. Committing engine files (art.json, preview.svg, render.mjs, workflow, README)…');
 
   const includeRollingSchedule = Object.values(artData.patterns || {}).some(
     (entry) => entry.type === 'rolling'
@@ -207,6 +212,14 @@ export async function deployArtworkToGithub(params: {
     owner,
     repoName,
     includeRollingSchedule
+  });
+  const previewSvgContent = generateArtworkPreviewSvg({
+    authorName: owner,
+    repoName,
+    matrix: artData.matrix,
+    years: artData.years,
+    patterns: artData.patterns,
+    webAppUrl
   });
   const readmeContent = generateReadme(artData.matrix, owner, webAppUrl, artData.years, {
     repoName,
@@ -246,6 +259,17 @@ export async function deployArtworkToGithub(params: {
       ? 'feat(gitstamp): setup weekly self-centering workflow'
       : 'feat(gitstamp): setup render workflow',
     ymlSha
+  );
+
+  const previewSha = (await getFile(token, owner, repoName, 'preview.svg'))?.sha;
+  await putFile(
+    token,
+    owner,
+    repoName,
+    'preview.svg',
+    previewSvgContent,
+    'docs(gitstamp): update artwork preview graphic',
+    previewSha
   );
 
   const readmeSha = (await getFile(token, owner, repoName, 'README.md'))?.sha;

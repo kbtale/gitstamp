@@ -16,6 +16,8 @@ export interface PreviewRenderParams {
   matrixStore: MatrixStore;
   activeItem: ArtworkItem | null;
   previewOwner: ArtworkItem | undefined;
+  demoMatrix?: ContributionLevel[][] | null;
+  demoLabel?: string;
   activePreviewYear: number;
   currentYear: number;
   viewMode: 'profile' | 'editor';
@@ -79,6 +81,8 @@ export function renderContributionPreview(params: PreviewRenderParams): void {
     matrixStore,
     activeItem,
     previewOwner,
+    demoMatrix = null,
+    demoLabel = 'Demo preview',
     activePreviewYear,
     currentYear,
     viewMode,
@@ -98,8 +102,14 @@ export function renderContributionPreview(params: PreviewRenderParams): void {
     profileTotalCommits
   } = elements;
 
+  const isDemoPreview =
+    viewMode === 'profile' &&
+    !previewOwner &&
+    Boolean(demoMatrix && demoMatrix.length === 7 && demoMatrix[0]?.length);
   const displayMatrix = viewMode === 'profile'
-    ? (previewOwner ? (activeItem && previewOwner.id === activeItem.id ? matrix : previewOwner.matrix) : matrix)
+    ? (previewOwner
+        ? (activeItem && previewOwner.id === activeItem.id ? matrix : previewOwner.matrix)
+        : (isDemoPreview && demoMatrix ? demoMatrix : matrix))
     : matrix;
   const artHeight = 7;
   const artWidth = displayMatrix[0]?.length || 0;
@@ -114,6 +124,7 @@ export function renderContributionPreview(params: PreviewRenderParams): void {
 
   if (viewMode === 'profile') {
     const isYearAssigned = Boolean(previewOwner);
+    const hasVisualArt = isYearAssigned || isDemoPreview;
     const canPaintDirectly = Boolean(activeItem && previewOwner && previewOwner.id === activeItem.id);
 
     graphPreviewContainer.classList.remove('editor-mode-wrapper');
@@ -125,7 +136,7 @@ export function renderContributionPreview(params: PreviewRenderParams): void {
     contributionMatrix.style.gridTemplateColumns = 'repeat(53, var(--cell-size))';
 
     for (let c = 0; c < 53; c++) {
-      const isArtworkCol = isYearAssigned && c >= startCol && c < startCol + artWidth;
+      const isArtworkCol = hasVisualArt && c >= startCol && c < startCol + artWidth;
       const artCol = isArtworkCol ? c - startCol : -1;
 
       for (let r = 0; r < 7; r++) {
@@ -162,6 +173,8 @@ export function renderContributionPreview(params: PreviewRenderParams): void {
           cell.title = rawBgLevel > 0
             ? `${previewOwner.name} [Row ${r + 1}, Col ${artCol + 1}]: Art L${artLevel} · Profile L${rawBgLevel}`
             : `${previewOwner.name} [Row ${r + 1}, Col ${artCol + 1}]: Level ${artLevel}`;
+        } else if (isArtworkCol && isDemoPreview) {
+          cell.title = 'Demo preview (not queued). Type text, pick a preset, or upload an image to create your artwork.';
         } else {
           cell.title = rawBgLevel > 0 ? `Profile Activity: Level ${rawBgLevel}` : `Profile Background [Col ${c + 1}]`;
         }
@@ -174,12 +187,16 @@ export function renderContributionPreview(params: PreviewRenderParams): void {
 
     if (previewOwner) {
       graphDimensionsDisplay.textContent = `${previewOwner.name} · 7 × ${artWidth} · ${activePreviewYear}`;
+    } else if (isDemoPreview) {
+      graphDimensionsDisplay.textContent = `${demoLabel} · Not queued`;
     } else {
       graphDimensionsDisplay.textContent = `${activePreviewYear} · No artwork assigned`;
     }
 
     if (userTotalContributions !== null && showProfileContributions) {
       profileTotalCommits.textContent = `${userTotalContributions.toLocaleString()} ${commitsLabel}`;
+    } else if (isDemoPreview) {
+      profileTotalCommits.textContent = `Demo preview · ${totalCommits.toLocaleString()} sample contributions`;
     } else {
       profileTotalCommits.textContent = `${totalCommits.toLocaleString()} ${commitsLabel}`;
     }

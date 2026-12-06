@@ -1,0 +1,38 @@
+<svg width="1200" height="220" viewBox="0 0 1200 220" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <rect x="1" y="1" width="1198" height="218" rx="16" fill="#0d1117" stroke="#21262d" stroke-width="2"/>
+  <text x="36" y="38" fill="#7d8590" font-family="ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace" font-size="11" font-weight="600" letter-spacing="1.4">HOW GITSTAMP WORKS</text>
+
+  <g transform="translate(36, 58)">
+    <rect width="340" height="130" rx="12" fill="#131922" stroke="#26303d" stroke-width="1.2"/>
+    <rect x="18" y="18" width="26" height="26" rx="7" fill="#12281c" stroke="#26a641" stroke-opacity="0.6"/>
+    <text x="31" y="35.5" text-anchor="middle" fill="#39d353" font-family="ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace" font-size="13" font-weight="700">1</text>
+    <text x="56" y="36" fill="#f0f6fc" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Helvetica,Arial,sans-serif" font-size="15" font-weight="600">Design in Studio</text>
+    <text x="18" y="68" fill="#8b949e" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Helvetica,Arial,sans-serif" font-size="12.5">Type 5x7 pixel text, pick from 316 presets,</text>
+    <text x="18" y="87" fill="#8b949e" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Helvetica,Arial,sans-serif" font-size="12.5">or convert any PNG/SVG/JPG logo.</text>
+    <text x="18" y="112" fill="#39d353" font-family="ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace" font-size="11">Preview blended with your real graph</text>
+  </g>
+
+  <path d="M388 123 H422 M415 116 L422 123 L415 130" stroke="#39d353" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <g transform="translate(430, 58)">
+    <rect width="340" height="130" rx="12" fill="#131922" stroke="#26303d" stroke-width="1.2"/>
+    <rect x="18" y="18" width="26" height="26" rx="7" fill="#12281c" stroke="#26a641" stroke-opacity="0.6"/>
+    <text x="31" y="35.5" text-anchor="middle" fill="#39d353" font-family="ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace" font-size="13" font-weight="700">2</text>
+    <text x="56" y="36" fill="#f0f6fc" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Helvetica,Arial,sans-serif" font-size="15" font-weight="600">Isolated Art Repository</text>
+    <text x="18" y="68" fill="#8b949e" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Helvetica,Arial,sans-serif" font-size="12.5">Commits art.json, preview.svg, render.mjs,</text>
+    <text x="18" y="87" fill="#8b949e" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Helvetica,Arial,sans-serif" font-size="12.5">and workflow into one dedicated repo.</text>
+    <text x="18" y="112" fill="#39d353" font-family="ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace" font-size="11">Never touches your other repositories</text>
+  </g>
+
+  <path d="M782 123 H816 M809 116 L816 123 L809 130" stroke="#39d353" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <g transform="translate(824, 58)">
+    <rect width="340" height="130" rx="12" fill="#131922" stroke="#26303d" stroke-width="1.2"/>
+    <rect x="18" y="18" width="26" height="26" rx="7" fill="#12281c" stroke="#26a641" stroke-opacity="0.6"/>
+    <text x="31" y="35.5" text-anchor="middle" fill="#39d353" font-family="ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace" font-size="13" font-weight="700">3</text>
+    <text x="56" y="36" fill="#f0f6fc" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Helvetica,Arial,sans-serif" font-size="15" font-weight="600">Weekly Self-Centering</text>
+    <text x="18" y="68" fill="#8b949e" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Helvetica,Arial,sans-serif" font-size="12.5">Calibrates GraphQL quartiles and streams</text>
+    <text x="18" y="87" fill="#8b949e" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Helvetica,Arial,sans-serif" font-size="12.5">clean orphan commits via git fast-import.</text>
+    <text x="18" y="112" fill="#39d353" font-family="ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace" font-size="11">One-click Unstamp removes everything</text>
+  </g>
+</svg>

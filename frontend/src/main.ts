@@ -73,13 +73,12 @@ let isSyncingMatrix: boolean = false;
 
 const initialUrlParams = new URLSearchParams(window.location.search);
 const hasStoredSession = Boolean((getStoredToken() && getStoredUser()) || initialUrlParams.has('code'));
-const initialShowcaseMatrix = hasStoredSession
-  ? Array.from({ length: 7 }, () => new Array<ContributionLevel>(24).fill(0))
-  : renderTextToMatrix('GITSTAMP', { shade: 4, spacing: 1, maxWidth: 53 });
+const SHOWCASE_DEMO_MATRIX = renderTextToMatrix('GITSTAMP', { shade: 4, spacing: 1, maxWidth: 53 });
+let showWelcomeDemo: boolean = !hasStoredSession;
 const matrixStore = new MatrixStore(
-  initialShowcaseMatrix[0].length,
-  initialShowcaseMatrix,
-  hasStoredSession ? 'None selected' : 'GITSTAMP'
+  24,
+  Array.from({ length: 7 }, () => new Array<ContributionLevel>(24).fill(0)),
+  'None selected'
 );
 
 const authStatusContainer = document.getElementById('auth-status-container') as HTMLElement;
@@ -227,10 +226,8 @@ function createArtworkItem(
   };
 }
 
-let artworkItems: ArtworkItem[] = hasStoredSession
-  ? []
-  : [createArtworkItem([currentYear], 'GITSTAMP', initialShowcaseMatrix)];
-let activeArtworkId: string | null = artworkItems[0]?.id || null;
+let artworkItems: ArtworkItem[] = [];
+let activeArtworkId: string | null = null;
 
 function matricesEqual(a: ContributionLevel[][], b: ContributionLevel[][]): boolean {
   if (a.length !== b.length) {
@@ -266,6 +263,7 @@ function getActiveArtwork(): ArtworkItem | null {
 }
 
 function ensureActiveArtwork(): ArtworkItem {
+  showWelcomeDemo = false;
   const existing = getActiveArtwork();
   if (existing) {
     return existing;
@@ -458,13 +456,16 @@ const widthSlider = createSlider({
   container: widthContainer,
   min: 1,
   max: 53,
-  initialValue: initialShowcaseMatrix[0].length,
+  initialValue: 24,
   label: 'Width',
   inline: true,
   onChange: (cols) => {
     const item = getActiveArtwork();
     if (!item) {
+      isSyncingMatrix = true;
       matrixStore.setWidth(cols);
+      isSyncingMatrix = false;
+      renderCurrentView(matrixStore.getMatrix());
       return;
     }
     item.width = cols;
@@ -559,6 +560,14 @@ function updateHistoryButtons() {
 }
 
 function renderCurrentView(matrix: ContributionLevel[][]) {
+  const activeItem = getActiveArtwork();
+  const previewOwner = getArtworkForYear(activePreviewYear);
+  const isShowingDemo =
+    showWelcomeDemo &&
+    artworkItems.length === 0 &&
+    !previewOwner &&
+    activePreviewYear === currentYear;
+
   renderContributionPreview({
     elements: {
       graphPreviewContainer,
@@ -570,8 +579,10 @@ function renderCurrentView(matrix: ContributionLevel[][]) {
     },
     matrix,
     matrixStore,
-    activeItem: getActiveArtwork(),
-    previewOwner: getArtworkForYear(activePreviewYear),
+    activeItem,
+    previewOwner,
+    demoMatrix: isShowingDemo ? SHOWCASE_DEMO_MATRIX : null,
+    demoLabel: 'Demo preview · GITSTAMP',
     activePreviewYear,
     currentYear,
     viewMode: currentViewMode,
@@ -581,15 +592,23 @@ function renderCurrentView(matrix: ContributionLevel[][]) {
     userProfileCalendar,
     userTotalContributions
   });
-  const activeCount = countActiveCells(matrix);
-  let weightedTotal = 0;
-  const weights: Record<ContributionLevel, number> = { 0: 0, 1: 1, 2: 2, 3: 3, 4: 5 };
-  for (const row of matrix) {
-    for (const lvl of row) {
-      weightedTotal += weights[lvl] || 0;
+
+  if (isShowingDemo && currentViewMode === 'profile') {
+    activeCellsStat.textContent = 'Demo preview · 0 artworks queued · Type, pick a preset, or upload to start';
+  } else {
+    const statMatrix = currentViewMode === 'profile'
+      ? (previewOwner ? (activeItem && previewOwner.id === activeItem.id ? matrix : previewOwner.matrix) : [])
+      : (activeItem ? matrix : []);
+    const activeCount = countActiveCells(statMatrix);
+    let weightedTotal = 0;
+    const weights: Record<ContributionLevel, number> = { 0: 0, 1: 1, 2: 2, 3: 3, 4: 5 };
+    for (const row of statMatrix) {
+      for (const lvl of row) {
+        weightedTotal += weights[lvl] || 0;
+      }
     }
+    activeCellsStat.textContent = `${activeCount} active ${activeCount === 1 ? 'cell' : 'cells'} · ${weightedTotal.toLocaleString()} contributions`;
   }
-  activeCellsStat.textContent = `${activeCount} active ${activeCount === 1 ? 'cell' : 'cells'} · ${weightedTotal.toLocaleString()} contributions`;
   updateHistoryButtons();
 }
 
@@ -660,7 +679,7 @@ function renderArtworkItemsList() {
   if (artworkItems.length === 0) {
     const empty = document.createElement('div');
     empty.className = 'artworks-empty-state';
-    empty.textContent = 'No artwork selected. Type text, pick a preset, drop an image, or click Add Artwork.';
+    empty.textContent = 'No artwork queued yet. Type text, pick a preset, drop an image, or click + Add Artwork.';
     artworkItemsList.appendChild(empty);
     return;
   }
@@ -842,7 +861,7 @@ function renderDeployPlan() {
   if (assignedYears.length === 0) {
     const empty = document.createElement('div');
     empty.className = 'deploy-plan-empty';
-    empty.textContent = 'No years assigned yet. Select at least one year on an artwork.';
+    empty.textContent = 'No artwork queued yet. Type text, pick a preset, upload an image, or assign a year before deploying.';
     deployPlanContainer.appendChild(empty);
     if (deployEstimateBanner) {
       deployEstimateBanner.hidden = true;
@@ -1358,6 +1377,7 @@ function restoreStudioDraft(): boolean {
       return false;
     }
     artworkItems = restored;
+    showWelcomeDemo = false;
     const idx = Number.isInteger(parsed.activeIndex) && parsed.activeIndex >= 0 && parsed.activeIndex < restored.length
       ? parsed.activeIndex
       : 0;
@@ -1621,6 +1641,7 @@ async function checkExistingUserRepo() {
           }
         }
         artworkItems = loadedItems;
+        showWelcomeDemo = false;
         await selectArtworkItem(artworkItems[0].id, true);
         showToast(`Loaded artwork from @${currentUser.login}/${repoName}`, 'success', 3000);
       }
@@ -1667,6 +1688,7 @@ async function refreshStarredStatus() {
 
 function updateAuthDisplay() {
   if (currentUser) {
+    showWelcomeDemo = false;
     btnOpenAuth.style.display = 'none';
     authStatusContainer.innerHTML = `
       <div class="user-profile-badge">
@@ -1712,7 +1734,12 @@ function updateAuthDisplay() {
   }
 }
 
+let isInitialMatrixSubscribe = true;
 matrixStore.subscribe((matrix) => {
+  if (isInitialMatrixSubscribe) {
+    isInitialMatrixSubscribe = false;
+    return;
+  }
   if (!isSyncingMatrix) {
     hasUserEditedStudio = true;
     const item = ensureActiveArtwork();
@@ -1827,6 +1854,7 @@ btnDeselectArtwork?.addEventListener('click', () => {
 });
 
 btnAddArtwork.addEventListener('click', async () => {
+  showWelcomeDemo = false;
   const unassignedYear = availableYears.find((yr) => !getArtworkForYear(yr));
   const newItem = createArtworkItem(unassignedYear !== undefined ? [unassignedYear] : []);
   artworkItems.push(newItem);
@@ -1895,16 +1923,61 @@ btnThemeToggle.addEventListener('click', () => {
 });
 
 window.addEventListener('pointerup', () => matrixStore.handlePointerUp());
-btnClearGrid.addEventListener('click', () => matrixStore.clear());
-btnInvertGrid.addEventListener('click', () => matrixStore.invert());
+btnClearGrid.addEventListener('click', () => {
+  if (showWelcomeDemo && artworkItems.length === 0) {
+    showWelcomeDemo = false;
+    renderCurrentView(matrixStore.getMatrix());
+    return;
+  }
+  if (!getActiveArtwork()) {
+    return;
+  }
+  matrixStore.clear();
+});
+btnInvertGrid.addEventListener('click', () => {
+  if (!getActiveArtwork()) {
+    return;
+  }
+  matrixStore.invert();
+});
 btnUndoGrid.addEventListener('click', () => matrixStore.undo());
 btnRedoGrid.addEventListener('click', () => matrixStore.redo());
-btnNudgeLeft.addEventListener('click', () => matrixStore.nudge(-1, 0));
-btnNudgeUp.addEventListener('click', () => matrixStore.nudge(0, -1));
-btnNudgeDown.addEventListener('click', () => matrixStore.nudge(0, 1));
-btnNudgeRight.addEventListener('click', () => matrixStore.nudge(1, 0));
-btnFlipH.addEventListener('click', () => matrixStore.flipHorizontal());
-btnFlipV.addEventListener('click', () => matrixStore.flipVertical());
+btnNudgeLeft.addEventListener('click', () => {
+  if (!getActiveArtwork()) {
+    return;
+  }
+  matrixStore.nudge(-1, 0);
+});
+btnNudgeUp.addEventListener('click', () => {
+  if (!getActiveArtwork()) {
+    return;
+  }
+  matrixStore.nudge(0, -1);
+});
+btnNudgeDown.addEventListener('click', () => {
+  if (!getActiveArtwork()) {
+    return;
+  }
+  matrixStore.nudge(0, 1);
+});
+btnNudgeRight.addEventListener('click', () => {
+  if (!getActiveArtwork()) {
+    return;
+  }
+  matrixStore.nudge(1, 0);
+});
+btnFlipH.addEventListener('click', () => {
+  if (!getActiveArtwork()) {
+    return;
+  }
+  matrixStore.flipHorizontal();
+});
+btnFlipV.addEventListener('click', () => {
+  if (!getActiveArtwork()) {
+    return;
+  }
+  matrixStore.flipVertical();
+});
 
 fileInput.addEventListener('change', () => {
   const file = fileInput.files?.[0];
@@ -1917,12 +1990,16 @@ fileInput.addEventListener('change', () => {
 
 btnExportJson.addEventListener('click', () => {
   const item = getActiveArtwork();
-  const json = serializeArtMatrix(matrixStore.getMatrix(), item?.name || 'gitstamp-art');
+  if (!item) {
+    showToast('Create or select an artwork before exporting.', 'info');
+    return;
+  }
+  const json = serializeArtMatrix(matrixStore.getMatrix(), item.name || 'gitstamp-art');
   const blob = new Blob([json], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
-  link.download = `${(item?.name || 'gitstamp-art').toLowerCase().replace(/[^a-z0-9-_]+/g, '-') || 'gitstamp-art'}.json`;
+  link.download = `${(item.name || 'gitstamp-art').toLowerCase().replace(/[^a-z0-9-_]+/g, '-') || 'gitstamp-art'}.json`;
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);
@@ -1993,22 +2070,22 @@ document.addEventListener('keydown', (e) => {
     brushPaletteControl.setBrush(lvl);
   } else if (e.key === 'ArrowLeft') {
     e.preventDefault();
-    matrixStore.nudge(-1, 0);
+    if (getActiveArtwork()) matrixStore.nudge(-1, 0);
   } else if (e.key === 'ArrowRight') {
     e.preventDefault();
-    matrixStore.nudge(1, 0);
+    if (getActiveArtwork()) matrixStore.nudge(1, 0);
   } else if (e.key === 'ArrowUp') {
     e.preventDefault();
-    matrixStore.nudge(0, -1);
+    if (getActiveArtwork()) matrixStore.nudge(0, -1);
   } else if (e.key === 'ArrowDown') {
     e.preventDefault();
-    matrixStore.nudge(0, 1);
+    if (getActiveArtwork()) matrixStore.nudge(0, 1);
   } else if (key === 'h') {
-    matrixStore.flipHorizontal();
+    if (getActiveArtwork()) matrixStore.flipHorizontal();
   } else if (key === 'v') {
-    matrixStore.flipVertical();
+    if (getActiveArtwork()) matrixStore.flipVertical();
   } else if (key === 'i') {
-    matrixStore.invert();
+    if (getActiveArtwork()) matrixStore.invert();
   } else if (key === 'l') {
     btnThemeToggle.click();
   } else if (key === 'd') {
@@ -2048,7 +2125,12 @@ settingFlattenBackground.addEventListener('change', () => {
 });
 
 settingBtnResetArt.addEventListener('click', () => {
-  matrixStore.clear();
+  if (showWelcomeDemo && artworkItems.length === 0) {
+    showWelcomeDemo = false;
+    renderCurrentView(matrixStore.getMatrix());
+  } else if (getActiveArtwork()) {
+    matrixStore.clear();
+  }
   settingsDropdownMenu.style.display = 'none';
 });
 

@@ -228,6 +228,14 @@ describe('deploy-controller payload builders', () => {
     const ymlDecoded = atob(JSON.parse(String(ymlPut![1].body)).content);
     expect(ymlDecoded).not.toContain('schedule:');
 
+    const previewPut = fetchDefault.mock.calls.find(
+      ([url, init]) => String(url).includes('/contents/preview.svg') && init?.method === 'PUT'
+    );
+    expect(previewPut).toBeDefined();
+    const previewDecoded = atob(JSON.parse(String(previewPut![1].body)).content);
+    expect(previewDecoded).toContain('<svg ');
+    expect(previewDecoded).toContain('@octocat/gitstamp-art');
+
     const fetchOptIn = makeFetchMock();
     globalThis.fetch = fetchOptIn;
 
