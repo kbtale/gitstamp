@@ -11,13 +11,12 @@ import {
   isAppInstallationError,
   unstampArtworkFromGithub
 } from '../deploy-controller';
-import { ContributionLevel, DeployableArtwork, UserProfile } from '../../types';
+import type { ContributionLevel, DeployableArtwork, UserProfile } from '../../types';
 
 const mockUser: UserProfile = {
   login: 'octocat',
   avatar_url: 'https://example.com/avatar.png',
   name: 'Octocat',
-  email: 'octocat@example.com',
   noreply_email: '1+octocat@users.noreply.github.com'
 };
 

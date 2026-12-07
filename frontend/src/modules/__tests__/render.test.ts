@@ -25,10 +25,11 @@ describe('render.mjs safety and scheduling', () => {
     expect(diskMjs).not.toContain('execSync');
   });
 
-  it('rejects control characters and angle brackets in git author identities', () => {
+  it('rejects control characters, angle brackets, and leading dashes in git author identities', () => {
     expect(sanitizeGitIdentity('Jane Doe', 'authorName')).toBe('Jane Doe');
     expect(() => sanitizeGitIdentity('Jane\ncommitter evil', 'authorName')).toThrow();
     expect(() => sanitizeGitIdentity('bad<email>@example.com', 'authorEmail')).toThrow();
+    expect(() => sanitizeGitIdentity('--upload-pack=evil', 'authorName')).toThrow();
     expect(() => sanitizeGitIdentity('   ', 'authorName')).toThrow();
   });
 

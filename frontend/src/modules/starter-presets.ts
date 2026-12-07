@@ -1,4 +1,4 @@
-import { ContributionLevel, Matrix } from '../types';
+import type { ContributionLevel, Matrix } from '../types';
 
 export type PresetCategory =
   | 'Icons'

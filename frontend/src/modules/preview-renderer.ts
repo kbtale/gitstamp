@@ -1,6 +1,6 @@
-import { ContributionLevel, Matrix } from '../types';
+import type { ContributionLevel, Matrix } from '../types';
 import { cellAt, COMMIT_WEIGHTS, matrixWidth } from './matrix-utils';
-import { MatrixStore } from './matrix-state';
+import type { MatrixStore } from './matrix-state';
 
 export interface PreviewElements {
   graphPreviewContainer: HTMLElement;
@@ -66,7 +66,12 @@ function bindPaintCell(cell: HTMLElement, matrixStore: MatrixStore, row: number,
   });
 }
 
-function renderEditorGrid(params: PreviewRenderParams, matrix: Matrix, activeName: string | null, commitsLabel: string): void {
+function renderEditorGrid(
+  params: PreviewRenderParams,
+  matrix: Matrix,
+  activeName: string | null,
+  commitsLabel: string
+): void {
   const { elements, matrixStore } = params;
   const artWidth = matrixWidth(matrix);
   const fragment = document.createDocumentFragment();
@@ -86,19 +91,19 @@ function renderEditorGrid(params: PreviewRenderParams, matrix: Matrix, activeNam
   }
 
   elements.contributionMatrix.className = 'contribution-matrix';
-  elements.contributionMatrix.style.gridTemplateColumns = `repeat(${artWidth}, 24px)`;
+  elements.contributionMatrix.style.gridTemplateColumns = `repeat(${String(artWidth)}, 24px)`;
 
   for (let c = 0; c < artWidth; c++) {
     for (let r = 0; r < 7; r++) {
       const level = cellAt(matrix, r, c);
       totalCommits += COMMIT_WEIGHTS[level];
       const cell = document.createElement('div');
-      cell.className = `cell editor-cell cell-level-${level}`;
+      cell.className = `cell editor-cell cell-level-${String(level)}`;
       cell.dataset.row = String(r);
       cell.dataset.col = String(c);
       cell.setAttribute('role', 'gridcell');
-      cell.setAttribute('aria-label', `Row ${r + 1}, Col ${c + 1}, Level ${level}`);
-      cell.title = `Cell [Row ${r + 1}, Col ${c + 1}]: Level ${level}`;
+      cell.setAttribute('aria-label', `Row ${String(r + 1)}, Col ${String(c + 1)}, Level ${String(level)}`);
+      cell.title = `Cell [Row ${String(r + 1)}, Col ${String(c + 1)}]: Level ${String(level)}`;
       bindPaintCell(cell, matrixStore, r, c);
       fragment.appendChild(cell);
     }
@@ -106,48 +111,50 @@ function renderEditorGrid(params: PreviewRenderParams, matrix: Matrix, activeNam
 
   elements.contributionMatrix.appendChild(fragment);
   elements.graphDimensionsDisplay.textContent = activeName
-    ? `Editor · ${activeName} · 7 × ${artWidth} (${7 * artWidth} cells)`
-    : `Editor · None selected · 7 × ${artWidth}`;
+    ? `Editor · ${activeName} · 7 × ${String(artWidth)} (${String(7 * artWidth)} cells)`
+    : `Editor · None selected · 7 × ${String(artWidth)}`;
   elements.profileTotalCommits.textContent = `${totalCommits.toLocaleString()} ${commitsLabel}`;
 }
 
-function buildProfileCellTitle(
-  scene: Exclude<PreviewScene, { kind: 'editor' }>,
-  inArt: boolean,
-  r: number,
-  artCol: number,
-  c: number,
-  artLevel: ContributionLevel,
-  rawBg: ContributionLevel
-): string {
+function buildProfileCellTitle(params: {
+  scene: Exclude<PreviewScene, { kind: 'editor' }>;
+  inArt: boolean;
+  r: number;
+  artCol: number;
+  c: number;
+  artLevel: ContributionLevel;
+  rawBg: ContributionLevel;
+}): string {
+  const { scene, inArt, r, artCol, c, artLevel, rawBg } = params;
   if (inArt && scene.kind === 'profile-art') {
     return rawBg > 0
-      ? `${scene.name} [Row ${r + 1}, Col ${artCol + 1}]: Art L${artLevel} · Profile L${rawBg}`
-      : `${scene.name} [Row ${r + 1}, Col ${artCol + 1}]: Level ${artLevel}`;
+      ? `${scene.name} [Row ${String(r + 1)}, Col ${String(artCol + 1)}]: Art L${String(artLevel)} · Profile L${String(rawBg)}`
+      : `${scene.name} [Row ${String(r + 1)}, Col ${String(artCol + 1)}]: Level ${String(artLevel)}`;
   }
   if (inArt && scene.kind === 'profile-demo') {
     return 'Demo preview (not queued). Type text, pick a preset, or upload an image to create your artwork.';
   }
-  return rawBg > 0 ? `Profile Activity: Level ${rawBg}` : `Profile Background [Col ${c + 1}]`;
+  return rawBg > 0 ? `Profile Activity: Level ${String(rawBg)}` : `Profile Background [Col ${String(c + 1)}]`;
 }
 
-function updateProfileMeta(
-  params: PreviewRenderParams,
-  scene: Exclude<PreviewScene, { kind: 'editor' }>,
-  artWidth: number,
-  totalCommits: number,
-  commitsLabel: string
-): void {
-  const { elements, activePreviewYear, userTotalContributions, showProfileContributions } = params;
+function updateProfileMeta(params: {
+  render: PreviewRenderParams;
+  scene: Exclude<PreviewScene, { kind: 'editor' }>;
+  artWidth: number;
+  totalCommits: number;
+  commitsLabel: string;
+}): void {
+  const { render, scene, artWidth, totalCommits, commitsLabel } = params;
+  const { elements, activePreviewYear, userTotalContributions, showProfileContributions } = render;
   switch (scene.kind) {
     case 'profile-art':
-      elements.graphDimensionsDisplay.textContent = `${scene.name} · 7 × ${artWidth} · ${activePreviewYear}`;
+      elements.graphDimensionsDisplay.textContent = `${scene.name} · 7 × ${String(artWidth)} · ${String(activePreviewYear)}`;
       break;
     case 'profile-demo':
       elements.graphDimensionsDisplay.textContent = `${scene.label} · Not queued`;
       break;
     case 'profile-empty':
-      elements.graphDimensionsDisplay.textContent = `${activePreviewYear} · No artwork assigned`;
+      elements.graphDimensionsDisplay.textContent = `${String(activePreviewYear)} · No artwork assigned`;
       break;
   }
   if (userTotalContributions !== null && showProfileContributions) {
@@ -157,6 +164,20 @@ function updateProfileMeta(
   } else {
     elements.profileTotalCommits.textContent = `${totalCommits.toLocaleString()} ${commitsLabel}`;
   }
+}
+
+function resolveProfileLevels(
+  render: PreviewRenderParams,
+  artMatrix: Matrix | null,
+  r: number,
+  c: number,
+  artCol: number
+): { level: ContributionLevel; artLevel: ContributionLevel; rawBg: ContributionLevel } {
+  const rawBg: ContributionLevel =
+    render.showProfileContributions && render.userProfileCalendar ? cellAt(render.userProfileCalendar, c, r) : 0;
+  const bgLevel: ContributionLevel = render.flattenBackground && rawBg > 0 ? 1 : rawBg;
+  const artLevel: ContributionLevel = artCol >= 0 && artMatrix ? cellAt(artMatrix, r, artCol) : 0;
+  return { level: artLevel >= bgLevel ? artLevel : bgLevel, artLevel, rawBg };
 }
 
 function createProfileCell(params: {
@@ -169,47 +190,27 @@ function createProfileCell(params: {
   artCol: number;
 }): { cell: HTMLDivElement; commits: number } {
   const { render, scene, artMatrix, inArt, r, c, artCol } = params;
-  const rawBg: ContributionLevel =
-    render.showProfileContributions && render.userProfileCalendar ? cellAt(render.userProfileCalendar, c, r) : 0;
-  const bgLevel: ContributionLevel = render.flattenBackground && rawBg > 0 ? 1 : rawBg;
-  const artLevel: ContributionLevel = inArt && artMatrix ? cellAt(artMatrix, r, artCol) : 0;
-  const level = artLevel >= bgLevel ? artLevel : bgLevel;
+  const { level, artLevel, rawBg } = resolveProfileLevels(render, artMatrix, r, c, artCol);
 
   const cell = document.createElement('div');
-  cell.className = `cell cell-level-${level} ${inArt ? 'cell-in-artwork' : ''}`.trim();
+  cell.className = `cell cell-level-${String(level)} ${inArt ? 'cell-in-artwork' : ''}`.trim();
   cell.dataset.row = String(r);
   cell.dataset.col = String(c);
   cell.setAttribute('role', 'gridcell');
-  cell.title = buildProfileCellTitle(scene, inArt, r, artCol, c, artLevel, rawBg);
+  cell.title = buildProfileCellTitle({ scene, inArt, r, artCol, c, artLevel, rawBg });
   if (inArt && scene.kind === 'profile-art' && scene.editable) {
     bindPaintCell(cell, render.matrixStore, r, artCol);
   }
   return { cell, commits: COMMIT_WEIGHTS[level] };
 }
 
-export function renderContributionPreview(params: PreviewRenderParams): void {
-  const { elements, scene, activePreviewYear, currentYear } = params;
-  const commitsLabel =
-    activePreviewYear === currentYear ? 'contributions in the last year' : `contributions in ${activePreviewYear}`;
-
-  elements.contributionMatrix.innerHTML = '';
-  if (scene.kind === 'editor') {
-    renderEditorGrid(params, scene.matrix, scene.activeName, commitsLabel);
-    return;
-  }
-
-  const artMatrix = scene.kind === 'profile-empty' ? null : scene.matrix;
-  const artWidth = artMatrix ? matrixWidth(artMatrix) : 0;
+function populateProfileGrid(
+  params: PreviewRenderParams,
+  scene: Exclude<PreviewScene, { kind: 'editor' }>,
+  artMatrix: Matrix | null,
+  artWidth: number
+): number {
   const startCol = Math.floor((53 - artWidth) / 2);
-
-  elements.graphPreviewContainer.classList.remove('editor-mode-wrapper');
-  elements.graphPreviewContainer.classList.toggle('highlight-bounds', params.highlightBounds && scene.kind === 'profile-art');
-  elements.dayLabelsCol.innerHTML = '<span></span><span>Mon</span><span></span><span>Wed</span><span></span><span>Fri</span><span></span>';
-  elements.monthLabelsRow.style.display = 'grid';
-  renderMonthLabels(elements.monthLabelsRow, activePreviewYear, currentYear);
-  elements.contributionMatrix.className = 'grid-53';
-  elements.contributionMatrix.style.gridTemplateColumns = 'repeat(53, var(--cell-size))';
-
   const fragment = document.createDocumentFragment();
   let totalCommits = 0;
 
@@ -222,7 +223,34 @@ export function renderContributionPreview(params: PreviewRenderParams): void {
       fragment.appendChild(cell);
     }
   }
+  params.elements.contributionMatrix.appendChild(fragment);
+  return totalCommits;
+}
 
-  elements.contributionMatrix.appendChild(fragment);
-  updateProfileMeta(params, scene, artWidth, totalCommits, commitsLabel);
+export function renderContributionPreview(params: PreviewRenderParams): void {
+  const { elements, scene, activePreviewYear, currentYear } = params;
+  const commitsLabel =
+    activePreviewYear === currentYear
+      ? 'contributions in the last year'
+      : `contributions in ${String(activePreviewYear)}`;
+
+  elements.contributionMatrix.innerHTML = '';
+  if (scene.kind === 'editor') {
+    renderEditorGrid(params, scene.matrix, scene.activeName, commitsLabel);
+    return;
+  }
+
+  const artMatrix = scene.kind === 'profile-empty' ? null : scene.matrix;
+  const artWidth = artMatrix ? matrixWidth(artMatrix) : 0;
+
+  elements.graphPreviewContainer.classList.remove('editor-mode-wrapper');
+  elements.graphPreviewContainer.classList.toggle('highlight-bounds', params.highlightBounds && scene.kind === 'profile-art');
+  elements.dayLabelsCol.innerHTML = '<span></span><span>Mon</span><span></span><span>Wed</span><span></span><span>Fri</span><span></span>';
+  elements.monthLabelsRow.style.display = 'grid';
+  renderMonthLabels(elements.monthLabelsRow, activePreviewYear, currentYear);
+  elements.contributionMatrix.className = 'grid-53';
+  elements.contributionMatrix.style.gridTemplateColumns = 'repeat(53, var(--cell-size))';
+
+  const totalCommits = populateProfileGrid(params, scene, artMatrix, artWidth);
+  updateProfileMeta({ render: params, scene, artWidth, totalCommits, commitsLabel });
 }

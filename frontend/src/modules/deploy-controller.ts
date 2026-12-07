@@ -1,4 +1,4 @@
-import {
+import type {
   ArtConfig,
   ContributionLevel,
   DeployableArtwork,
@@ -22,6 +22,12 @@ import {
   generateRenderWorkflow,
   RENDER_MJS_TEMPLATE
 } from './templates';
+import {
+  DEFAULT_ART_REPO_NAME,
+  sanitizeRepoName,
+  SOURCE_REPO_NAME,
+  SOURCE_REPO_OWNER
+} from './validation';
 
 export type { StepStatus };
 
@@ -93,7 +99,7 @@ export function isAppInstallationError(message: string): boolean {
 }
 
 export function getAppInstallUrl(appSlug: string): string {
-  return `https://github.com/apps/${encodeURIComponent(appSlug.trim() || 'gitstamp-art')}/installations/new`;
+  return `https://github.com/apps/${encodeURIComponent(appSlug.trim() || DEFAULT_ART_REPO_NAME)}/installations/new`;
 }
 
 export function getMissingAppPermissions(permissions?: Record<string, string>): string[] {
@@ -157,16 +163,46 @@ export function buildUnstampArtPayload(user: UserProfile, currentYear: number): 
   };
 }
 
-async function upsertRepoFile(
-  token: string,
-  owner: string,
-  repoName: string,
-  path: string,
-  content: string,
-  message: string
-): Promise<void> {
-  const sha = (await getFile(token, owner, repoName, path))?.sha;
-  await putFile(token, owner, repoName, path, content, message, sha);
+async function upsertRepoFile(params: {
+  token: string;
+  owner: string;
+  repo: string;
+  path: string;
+  content: string;
+  message: string;
+}): Promise<void> {
+  const existing = await getFile(params.token, params.owner, params.repo, params.path);
+  const putParams = existing ? { ...params, sha: existing.sha } : params;
+  await putFile(putParams);
+}
+
+function buildFilesToSync(owner: string, repoName: string, artData: ArtConfig, webAppUrl: string): Array<[string, string, string]> {
+  const includeRollingSchedule = Object.values(artData.patterns ?? {}).some((e) => e.type === 'rolling');
+  const previewParams = {
+    authorName: owner,
+    repoName,
+    matrix: artData.matrix,
+    webAppUrl,
+    ...(artData.years ? { years: artData.years } : {}),
+    ...(artData.patterns ? { patterns: artData.patterns } : {})
+  };
+  return [
+    ['art.json', JSON.stringify(artData, null, 2), 'feat(gitstamp): configure contribution art'],
+    ['scripts/render.mjs', RENDER_MJS_TEMPLATE, 'feat(gitstamp): install automation engine'],
+    [
+      '.github/workflows/render.yml',
+      generateRenderWorkflow({ owner, repoName, includeRollingSchedule }),
+      includeRollingSchedule
+        ? 'feat(gitstamp): setup weekly self-centering workflow'
+        : 'feat(gitstamp): setup render workflow'
+    ],
+    ['preview.svg', generateArtworkPreviewSvg(previewParams), 'docs(gitstamp): update artwork preview graphic'],
+    [
+      'README.md',
+      generateReadme(artData.matrix, owner, webAppUrl, artData.years, { repoName, includeRollingSchedule }),
+      'docs(gitstamp): update artwork documentation'
+    ]
+  ];
 }
 
 export async function deployArtworkToGithub(params: {
@@ -178,59 +214,34 @@ export async function deployArtworkToGithub(params: {
   starSourceRepo?: boolean;
   callbacks: DeployCallbacks;
 }): Promise<void> {
-  const { token, user, repoName, artData, webAppUrl, starSourceRepo = false, callbacks } = params;
+  const { token, user, artData, webAppUrl, starSourceRepo = false, callbacks } = params;
+  const cleanRepo = sanitizeRepoName(params.repoName);
+  if (!cleanRepo.ok) throw new Error(cleanRepo.error);
+  const repoName = cleanRepo.value;
   const owner = user.login;
 
   callbacks.onStep('repo', 'running', `1. Verifying repository @${owner}/${repoName}…`);
   callbacks.onStep('files', 'pending');
   callbacks.onStep('dispatch', 'pending');
 
-  const repo =
-    (await checkRepoExists(token, owner, repoName)) ??
-    (callbacks.onStep('repo', 'running', `1. Creating public repository @${owner}/${repoName}…`),
-    await createPublicRepo(token, repoName));
+  let repo = await checkRepoExists(token, owner, repoName);
+  if (!repo) {
+    callbacks.onStep('repo', 'running', `1. Creating public repository @${owner}/${repoName}…`);
+    repo = await createPublicRepo(token, repoName);
+  }
   callbacks.onStep('repo', 'success', `1. Repository @${owner}/${repoName} ready`);
-
   callbacks.onStep('files', 'running', '2. Committing engine files (art.json, preview.svg, render.mjs, workflow, README)…');
 
-  const includeRollingSchedule = Object.values(artData.patterns ?? {}).some((e) => e.type === 'rolling');
-  const filesToSync: Array<[string, string, string]> = [
-    ['art.json', JSON.stringify(artData, null, 2), 'feat(gitstamp): configure contribution art'],
-    ['scripts/render.mjs', RENDER_MJS_TEMPLATE, 'feat(gitstamp): install automation engine'],
-    [
-      '.github/workflows/render.yml',
-      generateRenderWorkflow({ owner, repoName, includeRollingSchedule }),
-      includeRollingSchedule
-        ? 'feat(gitstamp): setup weekly self-centering workflow'
-        : 'feat(gitstamp): setup render workflow'
-    ],
-    [
-      'preview.svg',
-      generateArtworkPreviewSvg({
-        authorName: owner,
-        repoName,
-        matrix: artData.matrix,
-        years: artData.years,
-        patterns: artData.patterns,
-        webAppUrl
-      }),
-      'docs(gitstamp): update artwork preview graphic'
-    ],
-    [
-      'README.md',
-      generateReadme(artData.matrix, owner, webAppUrl, artData.years, { repoName, includeRollingSchedule }),
-      'docs(gitstamp): update artwork documentation'
-    ]
-  ];
-
+  const filesToSync = buildFilesToSync(owner, repoName, artData, webAppUrl);
   await filesToSync.reduce<Promise<void>>(
-    (chain, [path, content, message]) => chain.then(() => upsertRepoFile(token, owner, repoName, path, content, message)),
+    (chain, [path, content, message]) =>
+      chain.then(() => upsertRepoFile({ token, owner, repo: repoName, path, content, message })),
     Promise.resolve()
   );
 
   callbacks.onStep('files', 'success', '2. Engine files committed');
   callbacks.onStep('dispatch', 'running', '3. Dispatching render workflow…');
-  if (starSourceRepo) await starRepo(token, 'kbtale', 'gitstamp');
+  if (starSourceRepo) await starRepo(token, SOURCE_REPO_OWNER, SOURCE_REPO_NAME);
   await triggerWorkflow(token, owner, repoName, 'render.yml', repo.default_branch);
   callbacks.onStep('dispatch', 'success', '3. Workflow dispatched. Profile graph updating.');
 }
@@ -243,7 +254,10 @@ export async function unstampArtworkFromGithub(params: {
   webAppUrl: string;
   callbacks: DeployCallbacks;
 }): Promise<void> {
-  const { token, user, repoName, callbacks } = params;
+  const { token, user, callbacks } = params;
+  const cleanRepo = sanitizeRepoName(params.repoName);
+  if (!cleanRepo.ok) throw new Error(cleanRepo.error);
+  const repoName = cleanRepo.value;
   const owner = user.login;
 
   callbacks.onStep('repo', 'running', `1. Verifying GitStamp repository @${owner}/${repoName}…`);

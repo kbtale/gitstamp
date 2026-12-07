@@ -4,17 +4,20 @@ import { pathToFileURL } from 'node:url';
 
 export const MAX_TOTAL_COMMITS = 10000;
 
+const LEVEL_MAP = {
+  NONE: 0,
+  FIRST_QUARTILE: 1,
+  SECOND_QUARTILE: 2,
+  THIRD_QUARTILE: 3,
+  FOURTH_QUARTILE: 4
+};
+
+const CALENDAR_FIELDS = 'contributionCalendar { weeks { contributionDays { date contributionCount contributionLevel } } }';
+
 export function isRenderPlanUnchanged(commitsByDate, ownCommitsByDate) {
   const planned = commitsByDate.filter((item) => item && item.count > 0);
-  if (planned.length !== ownCommitsByDate.size) {
-    return false;
-  }
-  for (const item of planned) {
-    if (ownCommitsByDate.get(item.dateStr) !== item.count) {
-      return false;
-    }
-  }
-  return true;
+  if (planned.length !== ownCommitsByDate.size) return false;
+  return planned.every((item) => ownCommitsByDate.get(item.dateStr) === item.count);
 }
 
 export function validateCommitBudget(commitsByDate, maxCommits = MAX_TOTAL_COMMITS) {
@@ -35,9 +38,7 @@ export function runGit(args, env = {}, input) {
     encoding: 'utf8'
   });
 
-  if (result.error) {
-    throw result.error;
-  }
+  if (result.error) throw result.error;
   if (result.status !== 0) {
     throw new Error(`git ${args[0]} failed: ${(result.stderr || '').trim() || 'unknown error'}`);
   }
@@ -45,11 +46,9 @@ export function runGit(args, env = {}, input) {
 }
 
 export function sanitizeGitIdentity(value, fieldName) {
-  if (typeof value !== 'string') {
-    throw new Error(`Invalid ${fieldName}`);
-  }
+  if (typeof value !== 'string') throw new Error(`Invalid ${fieldName}`);
   const trimmed = value.trim();
-  if (!trimmed || /[\r\n<>]/.test(trimmed)) {
+  if (!trimmed || trimmed.startsWith('-') || /[\r\n<>]/.test(trimmed)) {
     throw new Error(`Invalid ${fieldName}`);
   }
   return trimmed;
@@ -62,49 +61,20 @@ export function formatDate(date) {
   return `${y}-${m}-${d}`;
 }
 
-export async function fetchContributionCalendar(token, login, from, to) {
-  let query;
-  let variables;
+function buildCalendarQuery(login, from, to) {
   if (from && to) {
-    query = `
-      query($login: String!, $from: DateTime!, $to: DateTime!) {
-        user(login: $login) {
-          contributionsCollection(from: $from, to: $to) {
-            contributionCalendar {
-              weeks {
-                contributionDays {
-                  date
-                  contributionCount
-                  contributionLevel
-                }
-              }
-            }
-          }
-        }
-      }
-    `;
-    variables = { login, from, to };
-  } else {
-    query = `
-      query($login: String!) {
-        user(login: $login) {
-          contributionsCollection {
-            contributionCalendar {
-              weeks {
-                contributionDays {
-                  date
-                  contributionCount
-                  contributionLevel
-                }
-              }
-            }
-          }
-        }
-      }
-    `;
-    variables = { login };
+    return {
+      query: `query($login: String!, $from: DateTime!, $to: DateTime!) { user(login: $login) { contributionsCollection(from: $from, to: $to) { ${CALENDAR_FIELDS} } } }`,
+      variables: { login, from, to }
+    };
   }
+  return {
+    query: `query($login: String!) { user(login: $login) { contributionsCollection { ${CALENDAR_FIELDS} } } }`,
+    variables: { login }
+  };
+}
 
+export async function fetchContributionCalendar(token, login, from, to) {
   const res = await fetch('https://api.github.com/graphql', {
     method: 'POST',
     headers: {
@@ -112,7 +82,7 @@ export async function fetchContributionCalendar(token, login, from, to) {
       'Content-Type': 'application/json',
       'User-Agent': 'GitStamp-Renderer'
     },
-    body: JSON.stringify({ query, variables })
+    body: JSON.stringify(buildCalendarQuery(login, from, to))
   });
 
   if (!res.ok) {
@@ -126,10 +96,7 @@ export async function fetchContributionCalendar(token, login, from, to) {
   }
 
   const calendar = json.data?.user?.contributionsCollection?.contributionCalendar;
-  if (!calendar) {
-    throw new Error(`Could not load contribution calendar for user ${login}`);
-  }
-
+  if (!calendar) throw new Error(`Could not load contribution calendar for user ${login}`);
   return calendar;
 }
 
@@ -154,9 +121,7 @@ export function parseOwnCommitsByDate(gitLogOutput) {
 }
 
 export function buildPushPlan(commitShas, batchSize = 500) {
-  if (!Array.isArray(commitShas) || commitShas.length === 0) {
-    return [];
-  }
+  if (!Array.isArray(commitShas) || commitShas.length === 0) return [];
   const size = Math.max(1, Math.floor(batchSize));
   const plan = [];
   for (let i = size - 1; i < commitShas.length; i += size) {
@@ -169,95 +134,84 @@ export function buildPushPlan(commitShas, batchSize = 500) {
   return plan;
 }
 
+function recordDayStat(day, ownCommitsByDate, state) {
+  const ownCount = ownCommitsByDate.get(day.date) || 0;
+  const externalCount = Math.max(0, day.contributionCount - ownCount);
+  state.existingMap.set(day.date, externalCount);
+  if (externalCount > 0) state.activeCounts.push(externalCount);
+  const lvl = LEVEL_MAP[day.contributionLevel];
+  if (ownCount === 0 && lvl >= 1 && lvl <= 4 && externalCount < state.minCounts[lvl]) {
+    state.minCounts[lvl] = externalCount;
+  }
+}
+
+function collectCalendarStats(calendar, ownCommitsByDate) {
+  const state = {
+    existingMap: new Map(),
+    minCounts: { 1: Infinity, 2: Infinity, 3: Infinity, 4: Infinity },
+    activeCounts: []
+  };
+  for (const week of calendar.weeks || []) {
+    for (const day of week.contributionDays || []) {
+      recordDayStat(day, ownCommitsByDate, state);
+    }
+  }
+  return state;
+}
+
+function computeFlattenedThresholds(activeCounts) {
+  const sorted = activeCounts.toSorted((a, b) => a - b);
+  let q = 2;
+  if (sorted.length > 0) {
+    const idx = Math.min(sorted.length - 1, Math.floor(sorted.length * 0.95));
+    q = Math.max(4, Math.min(50, sorted[idx] + 2));
+  }
+  return { 0: 0, 1: 1, 2: q, 3: 2 * q, 4: 3 * q };
+}
+
+function computeNaturalThresholds(minCounts) {
+  const q1 = Math.max(1, Number.isFinite(minCounts[1]) ? minCounts[1] : 1);
+  const q2 = Math.max(q1 + 1, Number.isFinite(minCounts[2]) ? minCounts[2] : Math.max(2, q1 + 1));
+  const q3 = Math.max(q2 + 1, Number.isFinite(minCounts[3]) ? minCounts[3] : Math.max(3, q2 + 1));
+  const q4 = Math.max(q3 + 1, Number.isFinite(minCounts[4]) ? minCounts[4] : Math.max(5, q3 + 2));
+  return { 0: 0, 1: q1, 2: q2, 3: q3, 4: q4 };
+}
+
 export function determineQuartileThresholds(
   calendar,
   flattenBackground = true,
   ownCommitsByDate = new Map()
 ) {
-  const levelMap = {
-    NONE: 0,
-    FIRST_QUARTILE: 1,
-    SECOND_QUARTILE: 2,
-    THIRD_QUARTILE: 3,
-    FOURTH_QUARTILE: 4
-  };
+  const { existingMap, minCounts, activeCounts } = collectCalendarStats(calendar, ownCommitsByDate);
+  const thresholds = flattenBackground
+    ? computeFlattenedThresholds(activeCounts)
+    : computeNaturalThresholds(minCounts);
+  return { existingMap, thresholds };
+}
 
-  const existingMap = new Map();
-  const minCounts = {
-    1: Infinity,
-    2: Infinity,
-    3: Infinity,
-    4: Infinity
-  };
-  const activeCounts = [];
+function planCellCommit(params, r) {
+  const { year, isRolling, yearMatrix, col0Sunday, graphCol, c, existingMap, thresholds, processedDates } = params;
+  const level = yearMatrix[r]?.[c] || 0;
+  if (level === 0) return null;
 
-  for (const week of calendar.weeks || []) {
-    for (const day of week.contributionDays || []) {
-      const ownCount = ownCommitsByDate.get(day.date) || 0;
-      const externalCount = Math.max(0, day.contributionCount - ownCount);
-      existingMap.set(day.date, externalCount);
-      const lvl = levelMap[day.contributionLevel];
-      if (externalCount > 0) {
-        activeCounts.push(externalCount);
-      }
-      if (ownCount === 0 && lvl >= 1 && lvl <= 4) {
-        if (externalCount < minCounts[lvl]) {
-          minCounts[lvl] = externalCount;
-        }
-      }
-    }
-  }
+  const cellDate = new Date(col0Sunday.getTime() + (graphCol * 7 + r) * 86400000);
+  if (!isRolling && cellDate.getUTCFullYear() !== year) return null;
 
-  if (flattenBackground) {
-    activeCounts.sort((a, b) => a - b);
-    let q;
-    if (activeCounts.length === 0) {
-      q = 2;
-    } else {
-      const idx = Math.min(activeCounts.length - 1, Math.floor(activeCounts.length * 0.95));
-      const p95 = activeCounts[idx];
-      q = Math.max(4, Math.min(50, p95 + 2));
-    }
-    return {
-      existingMap,
-      thresholds: {
-        0: 0,
-        1: 1,
-        2: q,
-        3: 2 * q,
-        4: 3 * q
-      }
-    };
-  }
+  const dateStr = formatDate(cellDate);
+  if (processedDates.has(dateStr)) return null;
+  processedDates.add(dateStr);
 
-  if (!Number.isFinite(minCounts[1])) {
-    minCounts[1] = 1;
-  }
-  if (!Number.isFinite(minCounts[2])) {
-    minCounts[2] = Math.max(2, minCounts[1] + 1);
-  }
-  if (!Number.isFinite(minCounts[3])) {
-    minCounts[3] = Math.max(3, minCounts[2] + 1);
-  }
-  if (!Number.isFinite(minCounts[4])) {
-    minCounts[4] = Math.max(5, minCounts[3] + 2);
-  }
+  const count = Math.max(0, (thresholds[level] || level) - (existingMap.get(dateStr) || 0));
+  return count > 0 ? { dateStr, count } : null;
+}
 
-  minCounts[1] = Math.max(1, minCounts[1]);
-  minCounts[2] = Math.max(minCounts[1] + 1, minCounts[2]);
-  minCounts[3] = Math.max(minCounts[2] + 1, minCounts[3]);
-  minCounts[4] = Math.max(minCounts[3] + 1, minCounts[4]);
-
-  return {
-    existingMap,
-    thresholds: {
-      0: 0,
-      1: minCounts[1],
-      2: minCounts[2],
-      3: minCounts[3],
-      4: minCounts[4]
-    }
-  };
+function collectColumnCommits(params) {
+  const commits = [];
+  for (let r = 0; r < 7; r++) {
+    const entry = planCellCommit(params, r);
+    if (entry) commits.push(entry);
+  }
+  return commits;
 }
 
 export function buildYearCommits({
@@ -272,137 +226,162 @@ export function buildYearCommits({
 }) {
   const commits = [];
   const matrixWidth = yearMatrix[0]?.length || 0;
-  if (matrixWidth === 0 || matrixWidth > totalCols) {
-    return commits;
-  }
+  if (matrixWidth === 0 || matrixWidth > totalCols) return commits;
 
   const startCol = Math.floor((totalCols - matrixWidth) / 2);
-
   for (let c = 0; c < matrixWidth; c++) {
     const graphCol = startCol + c;
-    if (graphCol < 0 || graphCol >= totalCols) {
-      continue;
-    }
-
-    for (let r = 0; r < 7; r++) {
-      const level = yearMatrix[r]?.[c] || 0;
-      if (level === 0) {
-        continue;
-      }
-
-      const dayOffset = graphCol * 7 + r;
-      const cellDate = new Date(col0Sunday.getTime() + dayOffset * 86400000);
-      if (!isRolling && cellDate.getUTCFullYear() !== year) {
-        continue;
-      }
-
-      const dateStr = formatDate(cellDate);
-      if (processedDates.has(dateStr)) {
-        continue;
-      }
-      processedDates.add(dateStr);
-
-      const desiredCommits = thresholds[level] || level;
-      const existingCommits = existingMap.get(dateStr) || 0;
-      const commitsToInject = Math.max(0, desiredCommits - existingCommits);
-
-      if (commitsToInject > 0) {
-        commits.push({
-          dateStr,
-          count: commitsToInject
-        });
-      }
-    }
+    if (graphCol < 0 || graphCol >= totalCols) continue;
+    commits.push(
+      ...collectColumnCommits({
+        year,
+        isRolling,
+        yearMatrix,
+        col0Sunday,
+        graphCol,
+        c,
+        existingMap,
+        thresholds,
+        processedDates
+      })
+    );
   }
-
   return commits;
 }
 
-export async function main() {
-  const artContent = readFileSync('art.json', 'utf8');
-  const art = JSON.parse(artContent);
-
-  const { matrix } = art;
-  if (!Array.isArray(matrix)) {
-    throw new Error('Invalid art.json specification');
+function resolveYearGrid(yr, isRolling, currentSunday) {
+  if (isRolling) {
+    return {
+      col0Sunday: new Date(currentSunday.getTime() - 52 * 7 * 86400000),
+      totalCols: 53,
+      from: undefined,
+      to: undefined
+    };
   }
+  const jan1Day = new Date(Date.UTC(yr, 0, 1)).getUTCDay();
+  const col0Sunday = new Date(Date.UTC(yr, 0, 1 - jan1Day));
+  const dec31 = new Date(Date.UTC(yr, 11, 31));
+  const totalDays = Math.floor((dec31.getTime() - col0Sunday.getTime()) / 86400000) + 1;
+  return {
+    col0Sunday,
+    totalCols: Math.ceil(totalDays / 7),
+    from: `${yr}-01-01T00:00:00Z`,
+    to: `${yr}-12-31T23:59:59Z`
+  };
+}
 
-  const authorName = sanitizeGitIdentity(art.authorName, 'authorName');
-  const authorEmail = sanitizeGitIdentity(art.authorEmail, 'authorEmail');
-  const targetLogin = (process.env.GITHUB_REPOSITORY_OWNER || authorName).trim();
-
-  const token = process.env.GITHUB_TOKEN || process.env.GH_TOKEN;
-  if (!token) {
-    throw new Error('GITHUB_TOKEN environment variable is required');
+function readOwnCommitHistory() {
+  try {
+    return parseOwnCommitsByDate(runGit(['log', '--grep=^art: render$', '--format=%ad', '--date=short']));
+  } catch {
+    return new Map();
   }
+}
 
-  const now = new Date();
-  const currentYear = now.getUTCFullYear();
-  const currentDayOfWeek = now.getUTCDay();
-  const currentSunday = new Date(Date.UTC(
-    currentYear,
-    now.getUTCMonth(),
-    now.getUTCDate() - currentDayOfWeek
-  ));
+function buildYearSpec(art, yr, currentYear, currentSunday) {
+  const yearPattern = art.patterns?.[String(yr)];
+  const yearMatrix = Array.isArray(yearPattern?.matrix) ? yearPattern.matrix : art.matrix;
+  const isRolling = yearPattern?.type === 'rolling' || (yr === currentYear && !yearPattern);
+  return { yr, yearMatrix, isRolling, grid: resolveYearGrid(yr, isRolling, currentSunday) };
+}
 
-  const yearsToProcess = Array.isArray(art.years) && art.years.length > 0 ? art.years : [currentYear];
+async function planCommitsAcrossYears({ art, token, targetLogin, currentYear, currentSunday, ownCommitsByDate }) {
+  const rawYears = Array.isArray(art.years) && art.years.length > 0 ? art.years : [currentYear];
+  const specs = rawYears
+    .map(Number)
+    .filter(Number.isFinite)
+    .map((yr) => buildYearSpec(art, yr, currentYear, currentSunday));
+
+  const calendars = await Promise.all(
+    specs.map((spec) => fetchContributionCalendarSafe(token, targetLogin, spec.grid.from, spec.grid.to))
+  );
+
   const flattenBg = art.flattenBackground !== false;
   const commitsByDate = [];
   const processedDates = new Set();
 
-  let ownCommitsByDate = new Map();
-  try {
-    ownCommitsByDate = parseOwnCommitsByDate(
-      runGit(['log', '--grep=^art: render$', '--format=%ad', '--date=short'])
+  specs.forEach((spec, idx) => {
+    const { existingMap, thresholds } = determineQuartileThresholds(calendars[idx], flattenBg, ownCommitsByDate);
+    commitsByDate.push(
+      ...buildYearCommits({
+        year: spec.yr,
+        isRolling: spec.isRolling,
+        yearMatrix: spec.yearMatrix,
+        col0Sunday: spec.grid.col0Sunday,
+        totalCols: spec.grid.totalCols,
+        existingMap,
+        thresholds,
+        processedDates
+      })
     );
-  } catch {}
+  });
 
-  for (const yearNum of yearsToProcess) {
-    const yr = Number(yearNum);
-    if (!Number.isFinite(yr)) {
-      continue;
+  return commitsByDate.toSorted((a, b) => a.dateStr.localeCompare(b.dateStr));
+}
+
+function streamCommitsToBranch(commitsByDate, authorName, authorEmail) {
+  if (commitsByDate.length === 0) return;
+  const baseSha = runGit(['rev-parse', 'HEAD']).trim();
+  const chunks = [];
+  let markId = 1;
+
+  for (const item of commitsByDate) {
+    const unixTimestamp = Math.floor(new Date(`${item.dateStr}T12:00:00Z`).getTime() / 1000);
+    const authorHeader = `${authorName} <${authorEmail}> ${unixTimestamp} +0000`;
+    for (let i = 0; i < item.count; i++) {
+      const fromLine = markId === 1 ? `from ${baseSha}\n` : '';
+      chunks.push(
+        `commit refs/heads/temp-render\nmark :${markId}\nauthor ${authorHeader}\ncommitter ${authorHeader}\ndata 11\nart: render\n${fromLine}\n`
+      );
+      markId++;
     }
-
-    const yearPattern = art.patterns && art.patterns[String(yr)];
-    const yearMatrix = (yearPattern && Array.isArray(yearPattern.matrix)) ? yearPattern.matrix : matrix;
-    const isRolling = (yearPattern && yearPattern.type === 'rolling') || (yr === currentYear && (!yearPattern || yearPattern.type === 'rolling'));
-
-    let calendar;
-    let col0Sunday;
-    let totalCols;
-
-    if (isRolling) {
-      calendar = await fetchContributionCalendarSafe(token, targetLogin);
-      col0Sunday = new Date(currentSunday.getTime() - 52 * 7 * 86400000);
-      totalCols = 53;
-    } else {
-      const from = `${yr}-01-01T00:00:00Z`;
-      const to = `${yr}-12-31T23:59:59Z`;
-      calendar = await fetchContributionCalendarSafe(token, targetLogin, from, to);
-      const jan1 = new Date(Date.UTC(yr, 0, 1));
-      const jan1Day = jan1.getUTCDay();
-      col0Sunday = new Date(Date.UTC(yr, 0, 1 - jan1Day));
-      const dec31 = new Date(Date.UTC(yr, 11, 31));
-      const totalDays = Math.floor((dec31.getTime() - col0Sunday.getTime()) / 86400000) + 1;
-      totalCols = Math.ceil(totalDays / 7);
-    }
-
-    const { existingMap, thresholds } = determineQuartileThresholds(calendar, flattenBg, ownCommitsByDate);
-    const yearCommits = buildYearCommits({
-      year: yr,
-      isRolling,
-      yearMatrix,
-      col0Sunday,
-      totalCols,
-      existingMap,
-      thresholds,
-      processedDates
-    });
-    commitsByDate.push(...yearCommits);
   }
 
-  commitsByDate.sort((a, b) => a.dateStr.localeCompare(b.dateStr));
+  runGit(['fast-import', '--quiet'], {}, chunks.join(''));
+  runGit(['reset', '--hard', 'refs/heads/temp-render']);
+}
 
+function pushMainInBatches() {
+  const commitShas = runGit(['rev-list', '--reverse', 'main'])
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+  const pushPlan = buildPushPlan(commitShas, 500);
+  if (pushPlan.length === 0) {
+    runGit(['push', '-f', 'origin', 'main']);
+    return;
+  }
+  for (const step of pushPlan) {
+    const args = step.force
+      ? ['push', '-f', 'origin', `${step.sha}:refs/heads/main`]
+      : ['push', 'origin', `${step.sha}:refs/heads/main`];
+    runGit(args);
+  }
+}
+
+export async function main() {
+  const art = JSON.parse(readFileSync('art.json', 'utf8'));
+  if (!Array.isArray(art.matrix)) throw new Error('Invalid art.json specification');
+
+  const authorName = sanitizeGitIdentity(art.authorName, 'authorName');
+  const authorEmail = sanitizeGitIdentity(art.authorEmail, 'authorEmail');
+  const targetLogin = sanitizeGitIdentity(process.env.GITHUB_REPOSITORY_OWNER || authorName, 'targetLogin');
+  const token = process.env.GITHUB_TOKEN || process.env.GH_TOKEN;
+  if (!token) throw new Error('GITHUB_TOKEN environment variable is required');
+
+  const now = new Date();
+  const currentYear = now.getUTCFullYear();
+  const currentSunday = new Date(Date.UTC(currentYear, now.getUTCMonth(), now.getUTCDate() - now.getUTCDay()));
+  const ownCommitsByDate = readOwnCommitHistory();
+
+  const commitsByDate = await planCommitsAcrossYears({
+    art,
+    token,
+    targetLogin,
+    currentYear,
+    currentSunday,
+    ownCommitsByDate
+  });
   validateCommitBudget(commitsByDate);
 
   if (isRenderPlanUnchanged(commitsByDate, ownCommitsByDate)) {
@@ -412,50 +391,14 @@ export async function main() {
 
   runGit(['config', 'user.name', authorName]);
   runGit(['config', 'user.email', authorEmail]);
-
   runGit(['checkout', '--orphan', 'temp-render']);
   runGit(['reset']);
   runGit(['add', '-A']);
   runGit(['commit', '-m', 'chore(gitstamp): base sync']);
 
-  if (commitsByDate.length > 0) {
-    const baseSha = runGit(['rev-parse', 'HEAD']).trim();
-    let input = '';
-    let markId = 1;
-
-    for (const item of commitsByDate) {
-      const unixTimestamp = Math.floor(new Date(`${item.dateStr}T12:00:00Z`).getTime() / 1000);
-      const authorHeader = `${authorName} <${authorEmail}> ${unixTimestamp} +0000`;
-      for (let i = 0; i < item.count; i++) {
-        input += `commit refs/heads/temp-render\nmark :${markId}\nauthor ${authorHeader}\ncommitter ${authorHeader}\ndata 11\nart: render\n`;
-        if (markId === 1) {
-          input += `from ${baseSha}\n`;
-        }
-        input += '\n';
-        markId++;
-      }
-    }
-
-    runGit(['fast-import', '--quiet'], {}, input);
-    runGit(['reset', '--hard', 'refs/heads/temp-render']);
-  }
-
+  streamCommitsToBranch(commitsByDate, authorName, authorEmail);
   runGit(['branch', '-M', 'main']);
-  const commitShas = runGit(['rev-list', '--reverse', 'main'])
-    .split(/\r?\n/)
-    .map((line) => line.trim())
-    .filter(Boolean);
-  const pushPlan = buildPushPlan(commitShas, 500);
-  if (pushPlan.length === 0) {
-    runGit(['push', '-f', 'origin', 'main']);
-  } else {
-    for (const step of pushPlan) {
-      const args = step.force
-        ? ['push', '-f', 'origin', `${step.sha}:refs/heads/main`]
-        : ['push', 'origin', `${step.sha}:refs/heads/main`];
-      runGit(args);
-    }
-  }
+  pushMainInBatches();
 }
 
 const isDirectExecution = process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href;

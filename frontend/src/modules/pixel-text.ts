@@ -1,4 +1,4 @@
-import { ContributionLevel, Matrix } from '../types';
+import type { ContributionLevel, Matrix } from '../types';
 import { emptyMatrix } from './matrix-utils';
 
 const FONT_5X7: Record<string, readonly string[]> = {
@@ -87,11 +87,11 @@ export function renderTextToMatrix(input: string, options: PixelTextOptions = {}
 
   const rows: Matrix = Array.from({ length: 7 }, () => []);
   const gap = Array.from({ length: spacing }, (): ContributionLevel => 0);
+  const chars = Array.from(normalized);
 
-  for (let idx = 0; idx < normalized.length; idx++) {
-    const glyph = FONT_5X7[normalized[idx] ?? '?'] ?? FALLBACK_GLYPH;
-    appendGlyph(rows, glyph, shade, idx > 0 ? gap : []);
-  }
+  chars.forEach((ch, idx) => {
+    appendGlyph(rows, FONT_5X7[ch] ?? FALLBACK_GLYPH, shade, idx > 0 ? gap : []);
+  });
 
   return rows.map((row) => row.slice(0, maxWidth));
 }

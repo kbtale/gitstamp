@@ -11,21 +11,38 @@
   },
   "ignorePatterns": ["dist/**"],
   "rules": {
-    "eslint/complexity": ["error", { "max": 12 }],
+    "eslint/complexity": ["error", { "max": 10 }],
     "eslint/max-depth": ["error", { "max": 3 }],
+    "eslint/max-params": ["error", { "max": 5 }],
     "eslint/max-lines-per-function": [
       "error",
-      { "max": 85, "skipBlankLines": true, "skipComments": true }
+      { "max": 80, "skipBlankLines": true, "skipComments": true }
     ],
     "eslint/eqeqeq": "error",
+    "eslint/no-else-return": "error",
+    "eslint/no-nested-ternary": "error",
     "eslint/no-var": "error",
     "eslint/prefer-const": "error",
-    "eslint/no-nested-ternary": "error",
+    "eslint/preserve-caught-error": "error",
     "typescript/no-explicit-any": "error",
     "typescript/no-non-null-assertion": "error",
+    "typescript/consistent-type-imports": [
+      "error",
+      { "prefer": "type-imports", "fixStyle": "inline-type-imports" }
+    ],
+    "typescript/consistent-type-assertions": [
+      "error",
+      { "assertionStyle": "as", "objectLiteralTypeAssertions": "never" }
+    ],
     "typescript/no-floating-promises": "error",
     "typescript/switch-exhaustiveness-check": "error",
     "typescript/no-unnecessary-type-assertion": "error",
+    "typescript/return-await": ["error", "in-try-catch"],
+    "typescript/restrict-template-expressions": [
+      "error",
+      { "allowNumber": true, "allowBoolean": true }
+    ],
+    "typescript/no-confusing-void-expression": ["error", { "ignoreArrowShorthand": true }],
     "oxc/no-accumulating-spread": "error"
   },
   "overrides": [

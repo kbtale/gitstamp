@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PRESET_CATEGORIES, STARTER_PRESETS } from '../starter-presets';
-import { Matrix } from '../../types';
+import type { Matrix } from '../../types';
 
 const DIRS: ReadonlyArray<readonly [number, number]> = [[-1, 0], [1, 0], [0, -1], [0, 1]];
 

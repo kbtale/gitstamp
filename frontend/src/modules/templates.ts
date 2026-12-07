@@ -1,13 +1,11 @@
-import { ArtConfig, ContributionLevel, Matrix } from '../types';
+import type { ArtConfig, ContributionLevel, Matrix } from '../types';
 import { cellAt, countActiveCells, matrixWidth } from './matrix-utils';
+import { DEFAULT_ART_REPO_NAME, normalizeWebAppUrl, PRODUCTION_APP_URL, SOURCE_REPO_URL } from './validation';
 import renderMjsRaw from '../../../templates/render.mjs?raw';
 import renderYmlRaw from '../../../templates/render.yml?raw';
 
 export const RENDER_YML_TEMPLATE = renderYmlRaw;
 export const RENDER_MJS_TEMPLATE = renderMjsRaw;
-
-const PRODUCTION_APP_URL = 'https://gitstamp.carlosblog.com';
-const SOURCE_REPO_URL = 'https://github.com/kbtale/gitstamp';
 
 const LEVEL_FILLS: Record<ContributionLevel, string> = {
   0: '#161b22',
@@ -49,25 +47,13 @@ function encodeBadgePart(value: string): string {
   return encodeURIComponent(value.replace(/-/g, '--').replace(/_/g, '__'));
 }
 
-function normalizeWebAppUrl(rawUrl?: string): string {
-  if (!rawUrl) return PRODUCTION_APP_URL;
-  try {
-    const parsed = new URL(rawUrl);
-    return parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1'
-      ? PRODUCTION_APP_URL
-      : parsed.origin;
-  } catch {
-    return PRODUCTION_APP_URL;
-  }
-}
-
 export function computeJitteredSundayCron(seed: string): string {
   let hash = 2166136261;
   for (let i = 0; i < seed.length; i++) {
     hash ^= seed.charCodeAt(i);
     hash = Math.imul(hash, 16777619) >>> 0;
   }
-  return `${hash % 60} ${Math.floor(hash / 60) % 24} * * 0`;
+  return `${String(hash % 60)} ${String(Math.floor(hash / 60) % 24)} * * 0`;
 }
 
 export function generateRenderWorkflow(params: {
@@ -114,33 +100,43 @@ function orderedPatternYears(years: number[] | undefined, patterns: NonNullable<
   return Object.keys(patterns).map(Number).filter(Number.isFinite).toSorted((a, b) => b - a);
 }
 
-function collectPreviewPanels(params: PreviewSvgParams): PreviewPanel[] {
-  const { matrix, years, patterns } = params;
-  if (!patterns || Object.keys(patterns).length === 0) {
-    return [{ label: years && years.length > 0 ? years.join(', ') : 'Rolling Year', matrix }];
-  }
-
+function groupPatternsByMatrix(
+  years: number[],
+  patterns: NonNullable<ArtConfig['patterns']>
+): PreviewPanel[] {
   const grouped = new Map<string, { matrix: Matrix; labels: string[] }>();
-  for (const yr of orderedPatternYears(years, patterns)) {
+  for (const yr of years) {
     const entry = patterns[String(yr)];
     if (!entry || entry.matrix.length !== 7) continue;
     const key = JSON.stringify(entry.matrix);
-    const tag = entry.type === 'rolling' ? `${yr} Rolling` : String(yr);
+    const tag = entry.type === 'rolling' ? `${String(yr)} Rolling` : String(yr);
     const existing = grouped.get(key);
     if (existing) existing.labels.push(tag);
     else grouped.set(key, { matrix: entry.matrix, labels: [tag] });
   }
-
-  const panels = Array.from(grouped.values())
+  return Array.from(grouped.values())
     .slice(0, 3)
     .map((group) => ({ label: group.labels.join(', '), matrix: group.matrix }));
+}
+
+function collectPreviewPanels(params: PreviewSvgParams): PreviewPanel[] {
+  const { matrix, years, patterns } = params;
+  if (!patterns || Object.keys(patterns).length === 0) {
+    const label = years && years.length > 0 ? years.join(', ') : 'Rolling Year';
+    return [{ label, matrix }];
+  }
+  const panels = groupPatternsByMatrix(orderedPatternYears(years, patterns), patterns);
   return panels.length > 0 ? panels : [{ label: 'Rolling Year', matrix }];
 }
 
-function renderPanelSvg(panel: PreviewPanel, idx: number, gridX: number, gridW: number, svgWidth: number): {
-  markup: string;
-  active: number;
-} {
+function renderPanelSvg(params: {
+  panel: PreviewPanel;
+  idx: number;
+  gridX: number;
+  gridW: number;
+  svgWidth: number;
+}): { markup: string; active: number } {
+  const { panel, idx, gridX, gridW, svgWidth } = params;
   const topY = 74 + idx * 148;
   const gridY = topY + 34;
   const step = 15;
@@ -156,26 +152,27 @@ function renderPanelSvg(panel: PreviewPanel, idx: number, gridX: number, gridW: 
       if (lvl > 0) active++;
       const stroke = lvl > 0 ? 'rgba(255,255,255,0.12)' : 'rgba(255,255,255,0.03)';
       rects.push(
-        `<rect x="${gridX + c * step}" y="${gridY + r * step}" width="12" height="12" rx="2.6" fill="${LEVEL_FILLS[lvl]}" stroke="${stroke}" stroke-width="0.6"/>`
+        `<rect x="${String(gridX + c * step)}" y="${String(gridY + r * step)}" width="12" height="12" rx="2.6" fill="${LEVEL_FILLS[lvl]}" stroke="${stroke}" stroke-width="0.6"/>`
       );
     }
   }
 
-  const dayLabels = [
+  const dayRows: ReadonlyArray<readonly [number, string]> = [
     [1, 'Mon'],
     [3, 'Wed'],
     [5, 'Fri']
-  ]
+  ];
+  const dayLabels = dayRows
     .map(
       ([r, label]) =>
-        `<text x="${gridX - 10}" y="${gridY + Number(r) * step + 9.5}" text-anchor="end" fill="#7d8590" font-family="ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace" font-size="9.5">${label}</text>`
+        `<text x="${String(gridX - 10)}" y="${String(gridY + r * step + 9.5)}" text-anchor="end" fill="#7d8590" font-family="ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace" font-size="9.5">${label}</text>`
     )
     .join('');
 
-  const divider = idx > 0 ? `<line x1="36" y1="${topY}" x2="${svgWidth - 36}" y2="${topY}" stroke="#21262d" stroke-width="1"/>` : '';
+  const divider = idx > 0 ? `<line x1="36" y1="${String(topY)}" x2="${String(svgWidth - 36)}" y2="${String(topY)}" stroke="#21262d" stroke-width="1"/>` : '';
   const markup =
-    `${divider}<text x="${gridX}" y="${topY + 21}" fill="#e6edf3" font-family="ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace" font-size="11.5" font-weight="600">${escapeXml(panel.label)}</text>` +
-    `<text x="${gridX + gridW}" y="${topY + 21}" text-anchor="end" fill="#8b949e" font-family="ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace" font-size="11">7 x ${artW} · ${active} active cells</text>` +
+    `${divider}<text x="${String(gridX)}" y="${String(topY + 21)}" fill="#e6edf3" font-family="ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace" font-size="11.5" font-weight="600">${escapeXml(panel.label)}</text>` +
+    `<text x="${String(gridX + gridW)}" y="${String(topY + 21)}" text-anchor="end" fill="#8b949e" font-family="ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace" font-size="11">7 x ${String(artW)} · ${String(active)} active cells</text>` +
     `${dayLabels}${rects.join('')}`;
 
   return { markup, active };
@@ -184,7 +181,7 @@ function renderPanelSvg(panel: PreviewPanel, idx: number, gridX: number, gridW: 
 export function generateArtworkPreviewSvg(params: PreviewSvgParams): string {
   const siteUrl = normalizeWebAppUrl(params.webAppUrl);
   const hostLabel = siteUrl.replace(/^https?:\/\//, '');
-  const repoLabel = params.repoName?.trim() || 'gitstamp-art';
+  const repoLabel = params.repoName?.trim() || DEFAULT_ART_REPO_NAME;
   const panels = collectPreviewPanels(params);
 
   const svgWidth = 920;
@@ -193,23 +190,27 @@ export function generateArtworkPreviewSvg(params: PreviewSvgParams): string {
   const gridW = 53 * 15 - 3;
   const gridX = Math.round((svgWidth - gridW) / 2) + 12;
 
-  const rendered = panels.map((panel, idx) => renderPanelSvg(panel, idx, gridX, gridW, svgWidth));
+  const rendered = panels.map((panel, idx) => renderPanelSvg({ panel, idx, gridX, gridW, svgWidth }));
   const totalActiveCells = rendered.reduce((sum, item) => sum + item.active, 0);
   const footerY = svgHeight - 17;
   const legendStartX = gridX + gridW - 126;
-  const legendSwatches = ([0, 1, 2, 3, 4] as const)
-    .map((lvl, idx) => `<rect x="${legendStartX + 30 + idx * 14}" y="${footerY - 9}" width="10" height="10" rx="2" fill="${LEVEL_FILLS[lvl]}"/>`)
+  const legendLevels: readonly ContributionLevel[] = [0, 1, 2, 3, 4];
+  const legendSwatches = legendLevels
+    .map(
+      (lvl, idx) =>
+        `<rect x="${String(legendStartX + 30 + idx * 14)}" y="${String(footerY - 9)}" width="10" height="10" rx="2" fill="${LEVEL_FILLS[lvl]}"/>`
+    )
     .join('');
 
-  return `<svg width="${svgWidth}" height="${svgHeight}" viewBox="0 0 ${svgWidth} ${svgHeight}" fill="none" xmlns="http://www.w3.org/2000/svg">
+  return `<svg width="${String(svgWidth)}" height="${String(svgHeight)}" viewBox="0 0 ${String(svgWidth)} ${String(svgHeight)}" fill="none" xmlns="http://www.w3.org/2000/svg">
   <defs>
     <radialGradient id="gitstampGlow" cx="50%" cy="50%" r="55%">
       <stop offset="0%" stop-color="#39d353" stop-opacity="0.12"/>
       <stop offset="100%" stop-color="#0d1117" stop-opacity="0"/>
     </radialGradient>
   </defs>
-  <rect x="1" y="1" width="${svgWidth - 2}" height="${svgHeight - 2}" rx="14" fill="#0d1117" stroke="#30363d" stroke-width="1.5"/>
-  <rect x="1" y="1" width="${svgWidth - 2}" height="${svgHeight - 2}" rx="14" fill="url(#gitstampGlow)"/>
+  <rect x="1" y="1" width="${String(svgWidth - 2)}" height="${String(svgHeight - 2)}" rx="14" fill="#0d1117" stroke="#30363d" stroke-width="1.5"/>
+  <rect x="1" y="1" width="${String(svgWidth - 2)}" height="${String(svgHeight - 2)}" rx="14" fill="url(#gitstampGlow)"/>
   <g transform="translate(36, 18)">
     <rect x="0.9" y="0.9" width="34.2" height="34.2" rx="7.5" fill="#0d1117" stroke="rgba(57,211,83,0.48)" stroke-width="1.8"/>
     <rect x="6.5" y="6.5" width="9.4" height="9.4" rx="2.1" fill="#39d353"/>
@@ -219,16 +220,16 @@ export function generateArtworkPreviewSvg(params: PreviewSvgParams): string {
   </g>
   <text x="84" y="34" fill="#f0f6fc" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Helvetica,Arial,sans-serif" font-size="16" font-weight="700">${escapeXml(`@${params.authorName}/${repoLabel}`)}</text>
   <text x="84" y="51" fill="#8b949e" font-family="-apple-system,BlinkMacSystemFont,Segoe UI,Helvetica,Arial,sans-serif" font-size="11.5">GitHub contribution graph art rendered by GitStamp</text>
-  <rect x="${svgWidth - 224}" y="20" width="188" height="28" rx="14" fill="#121d17" stroke="#26a641" stroke-opacity="0.55" stroke-width="1"/>
-  <circle cx="${svgWidth - 208}" cy="34" r="3.5" fill="#39d353"/>
-  <text x="${svgWidth - 198}" y="37.8" fill="#e6edf3" font-family="ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace" font-size="11" font-weight="600">${escapeXml(hostLabel)}</text>
-  <line x1="36" y1="68" x2="${svgWidth - 36}" y2="68" stroke="#21262d" stroke-width="1"/>
+  <rect x="${String(svgWidth - 224)}" y="20" width="188" height="28" rx="14" fill="#121d17" stroke="#26a641" stroke-opacity="0.55" stroke-width="1"/>
+  <circle cx="${String(svgWidth - 208)}" cy="34" r="3.5" fill="#39d353"/>
+  <text x="${String(svgWidth - 198)}" y="37.8" fill="#e6edf3" font-family="ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace" font-size="11" font-weight="600">${escapeXml(hostLabel)}</text>
+  <line x1="36" y1="68" x2="${String(svgWidth - 36)}" y2="68" stroke="#21262d" stroke-width="1"/>
   ${rendered.map((item) => item.markup).join('\n  ')}
-  <line x1="36" y1="${svgHeight - footerH}" x2="${svgWidth - 36}" y2="${svgHeight - footerH}" stroke="#21262d" stroke-width="1"/>
-  <text x="${gridX}" y="${footerY}" fill="#8b949e" font-family="ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace" font-size="10.5">${totalActiveCells} active cells stamped · ${panels.length} ${panels.length === 1 ? 'design' : 'designs'}</text>
-  <text x="${legendStartX}" y="${footerY}" fill="#7d8590" font-family="ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace" font-size="10">Less</text>
+  <line x1="36" y1="${String(svgHeight - footerH)}" x2="${String(svgWidth - 36)}" y2="${String(svgHeight - footerH)}" stroke="#21262d" stroke-width="1"/>
+  <text x="${String(gridX)}" y="${String(footerY)}" fill="#8b949e" font-family="ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace" font-size="10.5">${String(totalActiveCells)} active cells stamped · ${String(panels.length)} ${panels.length === 1 ? 'design' : 'designs'}</text>
+  <text x="${String(legendStartX)}" y="${String(footerY)}" fill="#7d8590" font-family="ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace" font-size="10">Less</text>
   ${legendSwatches}
-  <text x="${legendStartX + 104}" y="${footerY}" fill="#7d8590" font-family="ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace" font-size="10">More</text>
+  <text x="${String(legendStartX + 104)}" y="${String(footerY)}" fill="#7d8590" font-family="ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace" font-size="10">More</text>
 </svg>
 `;
 }
@@ -236,10 +237,28 @@ export function generateArtworkPreviewSvg(params: PreviewSvgParams): string {
 function buildReadmeBadges(authorName: string, gridWidth: number, hasRolling: boolean) {
   return {
     profile: `https://img.shields.io/badge/Profile-${encodeBadgePart(`@${authorName}`)}-0d1117?style=for-the-badge&logo=github&logoColor=39d353`,
-    grid: `https://img.shields.io/badge/Grid-${encodeBadgePart(`7 x ${gridWidth}`)}-161b22?style=for-the-badge&labelColor=0d1117`,
+    grid: `https://img.shields.io/badge/Grid-${encodeBadgePart(`7 x ${String(gridWidth)}`)}-161b22?style=for-the-badge&labelColor=0d1117`,
     schedule: `https://img.shields.io/badge/Sync-${encodeBadgePart(hasRolling ? 'Weekly Auto-Center' : 'Static Calendar')}-161b22?style=for-the-badge&labelColor=0d1117`,
     launch: 'https://img.shields.io/badge/Launch-GitStamp%20Studio-26a641?style=for-the-badge&logo=github&logoColor=white',
     star: 'https://img.shields.io/badge/Star-kbtale%2Fgitstamp-161b22?style=for-the-badge&logo=github&logoColor=39d353'
+  };
+}
+
+function resolveReadmeContext(webAppUrl: string, years?: number[], metadata?: ReadmeMetadata) {
+  const hasRolling = metadata?.includeRollingSchedule !== false;
+  const yearsText = years?.join(', ') ?? '';
+  return {
+    siteUrl: normalizeWebAppUrl(webAppUrl),
+    repoLabel: metadata?.repoName?.trim() || DEFAULT_ART_REPO_NAME,
+    yearsText,
+    yearsPhrase: yearsText ? ` (${yearsText})` : '',
+    hasRolling,
+    scheduleSummary: hasRolling
+      ? 'Weekly Sunday auto-centering (jittered UTC slot)'
+      : 'Static calendar-year render (manual dispatch only)',
+    scheduleHowItWorks: hasRolling
+      ? 'Every Sunday at a jittered UTC slot, `.github/workflows/render.yml` checks if the rolling-year dates shifted and only updates history when needed so your artwork stays centered instead of drifting off the left edge.'
+      : 'Because only past calendar years are configured, `.github/workflows/render.yml` runs on `art.json` updates or manual `workflow_dispatch` without running unnecessary weekly cron jobs.'
   };
 }
 
@@ -250,19 +269,10 @@ export function generateReadme(
   years?: number[],
   metadata?: ReadmeMetadata
 ): string {
-  const siteUrl = normalizeWebAppUrl(webAppUrl);
-  const repoLabel = metadata?.repoName?.trim() || 'gitstamp-art';
+  const { siteUrl, repoLabel, yearsText, yearsPhrase, hasRolling, scheduleSummary, scheduleHowItWorks } =
+    resolveReadmeContext(webAppUrl, years, metadata);
   const gridWidth = matrixWidth(matrix);
   const activeCells = countActiveCells(matrix);
-  const yearsText = years?.join(', ') ?? '';
-  const yearsPhrase = yearsText ? ` (${yearsText})` : '';
-  const hasRolling = metadata?.includeRollingSchedule !== false;
-  const scheduleSummary = hasRolling
-    ? 'Weekly Sunday auto-centering (jittered UTC slot)'
-    : 'Static calendar-year render (manual dispatch only)';
-  const scheduleHowItWorks = hasRolling
-    ? 'Every Sunday at a jittered UTC slot, `.github/workflows/render.yml` checks if the rolling-year dates shifted and only updates history when needed so your artwork stays centered instead of drifting off the left edge.'
-    : 'Because only past calendar years are configured, `.github/workflows/render.yml` runs on `art.json` updates or manual `workflow_dispatch` without running unnecessary weekly cron jobs.';
   const badges = buildReadmeBadges(authorName, gridWidth, hasRolling);
 
   return `<div align="center">
@@ -297,7 +307,7 @@ export function generateReadme(
 | Setting | Value |
 | --- | --- |
 | **Profile** | \`@${authorName}\` |
-| **Grid Dimensions** | \`7 x ${gridWidth}\` (${activeCells} active cells) |
+| **Grid Dimensions** | \`7 x ${String(gridWidth)}\` (${String(activeCells)} active cells) |
 | **Target Years** | ${yearsText || 'Current rolling year'} |
 | **Sync Schedule** | ${scheduleSummary} |
 

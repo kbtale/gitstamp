@@ -12,9 +12,13 @@ export type SourceTab = 'text' | 'presets' | 'image';
 
 export type StepStatus = 'pending' | 'running' | 'success' | 'error';
 
+export type Result<T, E = string> =
+  | { readonly ok: true; readonly value: T }
+  | { readonly ok: false; readonly error: E };
+
 export type YearPatternConfig =
-  | { type: 'rolling'; matrix: Matrix }
-  | { type: 'calendar'; matrix: Matrix };
+  | { readonly type: 'rolling'; readonly matrix: Matrix }
+  | { readonly type: 'calendar'; readonly matrix: Matrix };
 
 export interface ArtConfig {
   authorName: string;
@@ -28,10 +32,8 @@ export interface ArtConfig {
 }
 
 export interface UserProfile {
-  id?: number;
   login: string;
   name: string;
-  email?: string;
   avatar_url: string;
   noreply_email: string;
 }
@@ -46,12 +48,12 @@ export interface RepoDetails {
 export interface UserContributionData {
   totalContributions: number;
   matrix: Matrix;
-  years?: number[];
-  dayCounts?: number[];
+  years: number[];
+  dayCounts: number[];
 }
 
 export type ArtworkSource =
-  | { kind: 'text'; text: string; spacing: number }
+  | { kind: 'text'; text: string; spacing: 1 | 2 }
   | { kind: 'preset'; presetId: string }
   | {
       kind: 'image';
@@ -80,21 +82,21 @@ export interface DeployableArtwork {
 }
 
 export type SelectionState =
-  | { kind: 'demo' }
-  | { kind: 'idle'; targetYear: number }
-  | { kind: 'editing'; year: number };
+  | { readonly kind: 'demo' }
+  | { readonly kind: 'idle'; readonly targetYear: number }
+  | { readonly kind: 'editing'; readonly year: number };
 
 export type AuthState =
-  | { kind: 'signed-out' }
-  | { kind: 'signed-in'; token: string; user: UserProfile; starredSourceRepo: boolean };
+  | { readonly kind: 'signed-out' }
+  | { readonly kind: 'signed-in'; readonly token: string; readonly user: UserProfile; readonly starredSourceRepo: boolean };
 
 export type AppInstallState =
-  | { kind: 'unknown' }
-  | { kind: 'not-installed' }
+  | { readonly kind: 'unknown' }
+  | { readonly kind: 'not-installed' }
   | {
-      kind: 'installed';
-      installationId?: number;
-      repositorySelection?: 'all' | 'selected';
-      htmlUrl?: string;
-      permissions?: Record<string, string>;
+      readonly kind: 'installed';
+      readonly installationId: number | null;
+      readonly repositorySelection: 'all' | 'selected' | null;
+      readonly htmlUrl: string | null;
+      readonly permissions: Record<string, string>;
     };

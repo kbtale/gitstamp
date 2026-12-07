@@ -1,5 +1,6 @@
-import { ContributionLevel, Matrix } from '../types';
+import type { Matrix } from '../types';
 import { cloneMatrix, matrixWidth } from './matrix-utils';
+import { isRecord, parseMatrixRows } from './validation';
 
 export interface ExportedArtPayload {
   version: 1;
@@ -7,18 +8,6 @@ export interface ExportedArtPayload {
   width: number;
   height: 7;
   matrix: Matrix;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-function parseCell(value: unknown): ContributionLevel {
-  const num = Number(value);
-  if (num === 0 || num === 1 || num === 2 || num === 3 || num === 4) {
-    return num;
-  }
-  throw new Error('Matrix cells must be integers between 0 and 4');
 }
 
 export function serializeArtMatrix(matrix: Matrix, name: string): string {
@@ -33,27 +22,21 @@ export function serializeArtMatrix(matrix: Matrix, name: string): string {
 }
 
 export function parseArtMatrix(raw: string): { matrix: Matrix; name?: string } {
-  const parsed: unknown = JSON.parse(raw);
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch (cause: unknown) {
+    throw new Error('Artwork JSON is not valid JSON', { cause });
+  }
+
   let candidate: unknown = null;
   if (Array.isArray(parsed)) candidate = parsed;
   else if (isRecord(parsed)) candidate = parsed.matrix;
 
-  if (!Array.isArray(candidate) || candidate.length !== 7) {
-    throw new Error('Matrix must have exactly 7 rows');
+  const matrix = parseMatrixRows(candidate, true);
+  if (!matrix) {
+    throw new Error('Matrix must have 7 equal-length rows (1 to 53 columns) of integers 0 to 4');
   }
-
-  const firstRow: unknown = candidate[0];
-  if (!Array.isArray(firstRow) || firstRow.length < 1 || firstRow.length > 53) {
-    throw new Error('Matrix width must be between 1 and 53 columns');
-  }
-
-  const width = firstRow.length;
-  const matrix: Matrix = candidate.map((row: unknown) => {
-    if (!Array.isArray(row) || row.length !== width) {
-      throw new Error('All matrix rows must have equal length');
-    }
-    return row.map(parseCell);
-  });
 
   const rawName = isRecord(parsed) && typeof parsed.name === 'string' ? parsed.name.trim() : '';
   return rawName ? { matrix, name: rawName } : { matrix };

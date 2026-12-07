@@ -1,4 +1,4 @@
-import {
+import type {
   AppInstallState,
   AppTheme,
   ArtConfig,
@@ -12,8 +12,9 @@ import {
 } from '../types';
 import { cloneMatrix, matricesEqual } from './matrix-utils';
 import { renderTextToMatrix } from './pixel-text';
-import { PreviewScene } from './preview-renderer';
-import { PresetCategory, STARTER_PRESETS, StarterPreset } from './starter-presets';
+import type { PreviewScene } from './preview-renderer';
+import { type PresetCategory, STARTER_PRESETS, type StarterPreset } from './starter-presets';
+import { DEFAULT_ART_REPO_NAME, isRecord, parseMatrixRows } from './validation';
 
 const STUDIO_DRAFT_KEY = 'gitstamp_studio_draft_v1';
 
@@ -134,11 +135,16 @@ export function computeAvailableYears(state: StudioState, userYears?: number[]):
   return Array.from(years).toSorted((a, b) => b - a);
 }
 
-function registerLoadedYear(map: Map<number, YearArtwork>, yr: number, matrix: Matrix, mode: 'bicolor' | 'grayscale'): void {
+function registerLoadedYear(
+  map: Map<number, YearArtwork>,
+  yr: number,
+  matrix: Matrix,
+  mode: 'bicolor' | 'grayscale'
+): void {
   const preset = findMatchingPreset(matrix);
   map.set(yr, {
     year: yr,
-    name: preset?.name ?? `${yr} Art`,
+    name: preset?.name ?? `${String(yr)} Art`,
     matrix: cloneMatrix(matrix),
     mode,
     source: preset ? { kind: 'preset', presetId: preset.id } : { kind: 'custom' }
@@ -180,7 +186,7 @@ export function saveStudioDraft(state: StudioState, repoName: string): void {
   if (!state.hasEdited) return;
   try {
     const payload: DraftPayload = {
-      repoName: repoName.trim() || 'gitstamp-art',
+      repoName: repoName.trim() || DEFAULT_ART_REPO_NAME,
       activeYear: activePreviewYear(state),
       editingYear: state.selection.kind === 'editing' ? state.selection.year : null,
       items: Array.from(state.artworks.values()).map((art) => ({
@@ -196,29 +202,15 @@ export function saveStudioDraft(state: StudioState, repoName: string): void {
   }
 }
 
-function isDraftRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null;
-}
-
-function parseDraftMatrix(raw: unknown): Matrix | null {
-  if (!Array.isArray(raw) || raw.length !== 7) return null;
-  const rows: Matrix = [];
-  for (const row of raw) {
-    if (!Array.isArray(row)) return null;
-    rows.push(row.map((c) => (c === 1 || c === 2 || c === 3 || c === 4 ? c : 0)));
-  }
-  return rows;
-}
-
 function parseDraftItems(rawItems: unknown[]): Map<number, YearArtwork> {
   const map = new Map<number, YearArtwork>();
   for (const entry of rawItems) {
-    if (!isDraftRecord(entry) || typeof entry.year !== 'number') continue;
-    const matrix = parseDraftMatrix(entry.matrix);
+    if (!isRecord(entry) || typeof entry.year !== 'number') continue;
+    const matrix = parseMatrixRows(entry.matrix);
     if (!matrix) continue;
     const preset = findMatchingPreset(matrix);
     const mode = entry.mode === 'grayscale' || entry.mode === 'bicolor' ? entry.mode : 'auto';
-    const name = typeof entry.name === 'string' && entry.name ? entry.name : `${entry.year} Art`;
+    const name = typeof entry.name === 'string' && entry.name ? entry.name : `${String(entry.year)} Art`;
     map.set(entry.year, {
       year: entry.year,
       name,
@@ -230,26 +222,33 @@ function parseDraftItems(rawItems: unknown[]): Map<number, YearArtwork> {
   return map;
 }
 
-export function restoreStudioDraft(state: StudioState): string | null {
+function readDraftRecord(): Record<string, unknown> | null {
   try {
     const raw = sessionStorage.getItem(STUDIO_DRAFT_KEY);
     if (!raw) return null;
     sessionStorage.removeItem(STUDIO_DRAFT_KEY);
     const parsed: unknown = JSON.parse(raw);
-    if (!isDraftRecord(parsed) || !Array.isArray(parsed.items)) return null;
-
-    const restored = parseDraftItems(parsed.items);
-    if (restored.size === 0) return null;
-
-    state.artworks = restored;
-    const editingYear = typeof parsed.editingYear === 'number' && restored.has(parsed.editingYear)
-      ? parsed.editingYear
-      : (sortedStampedYears(state)[0] ?? state.currentYear);
-    state.selection = { kind: 'editing', year: editingYear };
-    state.hasEdited = true;
-    state.availableYears = computeAvailableYears(state);
-    return typeof parsed.repoName === 'string' && parsed.repoName.trim() ? parsed.repoName.trim() : null;
+    return isRecord(parsed) && Array.isArray(parsed.items) ? parsed : null;
   } catch {
     return null;
   }
+}
+
+export function restoreStudioDraft(state: StudioState): string | null {
+  const parsed = readDraftRecord();
+  if (!parsed || !Array.isArray(parsed.items)) return null;
+
+  const restored = parseDraftItems(parsed.items);
+  if (restored.size === 0) return null;
+
+  state.artworks = restored;
+  const editingYear =
+    typeof parsed.editingYear === 'number' && restored.has(parsed.editingYear)
+      ? parsed.editingYear
+      : (sortedStampedYears(state)[0] ?? state.currentYear);
+  state.selection = { kind: 'editing', year: editingYear };
+  state.hasEdited = true;
+  state.availableYears = computeAvailableYears(state);
+  const rawRepo = typeof parsed.repoName === 'string' ? parsed.repoName.trim() : '';
+  return rawRepo || null;
 }

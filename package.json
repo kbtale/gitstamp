@@ -8,6 +8,7 @@
   "scripts": {
     "dev": "npm --prefix frontend run dev",
     "lint": "npm --prefix frontend run lint",
+    "lint:scripts": "node frontend/node_modules/oxlint/bin/oxlint --config .oxlintrc.scripts.json --deny-warnings api templates/render.mjs",
     "build": "npm --prefix frontend run build",
     "test": "npm --prefix frontend run test",
     "preview": "npm --prefix frontend run preview"

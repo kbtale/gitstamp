@@ -1,5 +1,6 @@
 import { definePrimitive } from '@ui-sdk/core';
-import { ContributionLevel } from '../types';
+import type { ContributionLevel } from '../types';
+import { el } from './studio-dom';
 
 const uid = (prefix: string): string => `${prefix}-${Math.random().toString(36).slice(2, 7)}`;
 
@@ -75,17 +76,16 @@ export function createSegmentedControl<T extends string>({
   const isTabs = variant === 'tabs';
   const attr = isTabs ? 'aria-selected' : 'aria-checked';
 
-  container.innerHTML = '';
+  container.replaceChildren();
   container.className = isTabs ? 'dock-tabs-list' : 'segmented-control';
   container.setAttribute('role', isTabs ? 'tablist' : 'radiogroup');
 
   const buttons = options.map((opt) => {
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = isTabs ? 'dock-tab-btn' : 'segmented-button';
-    if (opt.id) btn.id = opt.id;
-    btn.textContent = opt.label;
-    btn.setAttribute('role', isTabs ? 'tab' : 'radio');
+    const btn = el('button', {
+      className: isTabs ? 'dock-tab-btn' : 'segmented-button',
+      text: opt.label,
+      attrs: { type: 'button', role: isTabs ? 'tab' : 'radio', ...(opt.id ? { id: opt.id } : {}) }
+    });
     btn.addEventListener('click', () => {
       inst.api.setValue(opt.value);
       onChange(opt.value);
@@ -125,17 +125,28 @@ export function createSlider({ container, min, max, initialValue, label, onChang
   const inputId = uid('slider-input');
   const fillPct = (v: number) => Math.max(0, Math.min(100, Math.round(((v - min) / (max - min)) * 100)));
 
-  container.innerHTML = `<label class="control-label" for="${inputId}"><span>${label}</span><span class="slider-display">${initialValue}</span></label><input type="range" id="${inputId}" class="range-slider" min="${min}" max="${max}" value="${initialValue}" />`;
-
-  const input = container.querySelector<HTMLInputElement>('input');
-  const display = container.querySelector<HTMLElement>('.slider-display');
-  if (!input || !display) throw new Error('Failed to initialize slider control');
+  const display = el('span', { className: 'slider-display', text: String(initialValue) });
+  const labelNode = el('label', { className: 'control-label', attrs: { for: inputId } }, [
+    el('span', { text: label }),
+    display
+  ]);
+  const input = el('input', {
+    className: 'range-slider',
+    attrs: {
+      type: 'range',
+      id: inputId,
+      min: String(min),
+      max: String(max),
+      value: String(initialValue)
+    }
+  });
+  container.replaceChildren(labelNode, input);
 
   const sync = () => {
     const val = inst.api.getValue();
     input.value = String(val);
     display.textContent = String(val);
-    input.style.setProperty('--slider-fill', `${fillPct(val)}%`);
+    input.style.setProperty('--slider-fill', `${String(fillPct(val))}%`);
   };
 
   input.addEventListener('input', () => {
@@ -163,10 +174,17 @@ export interface ToggleSwitchProps {
 export function createToggleSwitch({ container, label, initialChecked, onChange }: ToggleSwitchProps) {
   const inst = togglePrimitive({ id: uid('toggle'), initialChecked });
   const toggleId = uid('toggle-input');
-  container.innerHTML = `<div class="toggle-switch-wrapper"><label class="control-label" for="${toggleId}">${label}</label><label class="toggle-switch" for="${toggleId}"><input type="checkbox" id="${toggleId}" ${initialChecked ? 'checked' : ''} /><span class="slider-knob"></span></label></div>`;
+  const input = el('input', { attrs: { type: 'checkbox', id: toggleId } });
+  input.checked = initialChecked;
 
-  const input = container.querySelector<HTMLInputElement>('input');
-  if (!input) throw new Error('Failed to initialize toggle control');
+  const wrapper = el('div', { className: 'toggle-switch-wrapper' }, [
+    el('label', { className: 'control-label', text: label, attrs: { for: toggleId } }),
+    el('label', { className: 'toggle-switch', attrs: { for: toggleId } }, [
+      input,
+      el('span', { className: 'slider-knob' })
+    ])
+  ]);
+  container.replaceChildren(wrapper);
 
   input.addEventListener('change', () => {
     inst.api.setChecked(input.checked);
@@ -194,30 +212,34 @@ export function createBrushPalette({ container, initialBrush, showLabel = false,
   container.className = 'brush-palette';
   container.setAttribute('role', 'radiogroup');
   container.setAttribute('aria-label', 'Brush shade');
-  container.innerHTML = showLabel ? '<span class="brush-palette-label">Brush</span>' : '';
+  container.replaceChildren();
+  if (showLabel) container.appendChild(el('span', { className: 'brush-palette-label', text: 'Brush' }));
 
   const levels: readonly ContributionLevel[] = [0, 1, 2, 3, 4];
   const chips = levels.map((lvl) => {
-    const chip = document.createElement('button');
-    chip.type = 'button';
-    chip.className = `brush-chip brush-${lvl}`;
-    chip.setAttribute('role', 'radio');
-    chip.setAttribute('aria-label', lvl === 0 ? 'Erase (shortcut 0)' : `Shade level ${lvl} (shortcut ${lvl})`);
-    chip.title = lvl === 0 ? 'Erase (0)' : `Shade Level ${lvl} (${lvl})`;
+    const chip = el('button', {
+      className: `brush-chip brush-${String(lvl)}`,
+      title: lvl === 0 ? 'Erase (0)' : `Shade Level ${String(lvl)} (${String(lvl)})`,
+      attrs: {
+        type: 'button',
+        role: 'radio',
+        'aria-label': lvl === 0 ? 'Erase (shortcut 0)' : `Shade level ${String(lvl)} (shortcut ${String(lvl)})`
+      }
+    });
     chip.addEventListener('click', () => {
       inst.api.setBrush(lvl);
       onChange(lvl);
     });
     container.appendChild(chip);
-    return { el: chip, level: lvl };
+    return { node: chip, level: lvl };
   });
 
   const sync = () => {
     const current = inst.api.getBrush();
-    for (const { el, level } of chips) {
+    for (const { node, level } of chips) {
       const active = level === current;
-      el.classList.toggle('active', active);
-      el.setAttribute('aria-checked', String(active));
+      node.classList.toggle('active', active);
+      node.setAttribute('aria-checked', String(active));
     }
   };
   inst.subscribe(sync);
