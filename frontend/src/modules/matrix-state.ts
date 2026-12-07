@@ -1,55 +1,51 @@
 import { createUndoStack } from '@ui-sdk/core';
-import { ContributionLevel } from '../types';
+import { ContributionLevel, Matrix } from '../types';
+import { cellAt, clampLevel, cloneMatrix, emptyMatrix, matrixWidth } from './matrix-utils';
 
-export type MatrixListener = (matrix: ContributionLevel[][]) => void;
+export type MatrixListener = (matrix: Matrix) => void;
 
 interface MatrixSnapshot {
-  matrix: ContributionLevel[][];
+  matrix: Matrix;
   label?: string;
 }
 
 export class MatrixStore {
-  private matrix: ContributionLevel[][];
+  private matrix: Matrix;
   private width: number;
   private label?: string;
-  private readonly height: number = 7;
   private undoStack: ReturnType<typeof createUndoStack<MatrixSnapshot>>;
-  private listeners: Set<MatrixListener> = new Set();
-  private isPointerDown: boolean = false;
+  private readonly listeners = new Set<MatrixListener>();
+  private isPointerDown = false;
   private activeBrush: ContributionLevel = 4;
   private currentStrokeBrush: ContributionLevel = 4;
 
-  constructor(
-    initialWidth: number = 24,
-    initialMatrix?: ContributionLevel[][],
-    initialLabel?: string
-  ) {
-    if (initialMatrix && initialMatrix.length === 7 && initialMatrix[0]?.length) {
-      this.width = Math.max(1, Math.min(53, initialMatrix[0].length));
-      this.matrix = initialMatrix.map((row) => [...row]);
+  constructor(initialWidth: number = 24, initialMatrix?: Matrix, initialLabel?: string) {
+    const w = initialMatrix && initialMatrix.length === 7 ? matrixWidth(initialMatrix) : 0;
+    if (initialMatrix && w > 0) {
+      this.width = Math.max(1, Math.min(53, w));
+      this.matrix = cloneMatrix(initialMatrix);
     } else {
       this.width = Math.max(1, Math.min(53, initialWidth));
-      this.matrix = this.createEmptyMatrix(this.width);
+      this.matrix = emptyMatrix(this.width);
     }
     this.label = initialLabel;
     this.undoStack = createUndoStack(this.snapshot());
   }
 
   private snapshot(): MatrixSnapshot {
-    return {
-      matrix: this.getMatrix(),
-      label: this.label
-    };
+    return { matrix: this.getMatrix(), label: this.label };
   }
 
-  private createEmptyMatrix(width: number): ContributionLevel[][] {
-    return Array.from({ length: 7 }, () =>
-      new Array<ContributionLevel>(width).fill(0)
-    );
+  private commit(next: Matrix, label?: string): void {
+    this.matrix = next;
+    this.width = Math.max(1, Math.min(53, matrixWidth(next) || this.width));
+    if (label !== undefined) this.label = label;
+    this.undoStack.record(this.snapshot());
+    this.notify();
   }
 
-  public getMatrix(): ContributionLevel[][] {
-    return this.matrix.map((row) => [...row]);
+  public getMatrix(): Matrix {
+    return cloneMatrix(this.matrix);
   }
 
   public getWidth(): number {
@@ -57,7 +53,7 @@ export class MatrixStore {
   }
 
   public getHeight(): number {
-    return this.height;
+    return 7;
   }
 
   public getLabel(): string | undefined {
@@ -72,34 +68,22 @@ export class MatrixStore {
     this.activeBrush = level;
   }
 
-  public reset(newMatrix: ContributionLevel[][], label?: string): void {
-    const newWidth = Math.max(1, Math.min(53, newMatrix[0]?.length || 24));
-    this.width = newWidth;
-    this.matrix = newMatrix.map((row) => [...row]);
+  public reset(newMatrix: Matrix, label?: string): void {
+    this.width = Math.max(1, Math.min(53, matrixWidth(newMatrix) || 24));
+    this.matrix = cloneMatrix(newMatrix);
     this.label = label;
     this.undoStack = createUndoStack(this.snapshot());
     this.notify();
   }
 
-  public setMatrix(newMatrix: ContributionLevel[][], label?: string): void {
-    const newWidth = Math.max(1, Math.min(53, newMatrix[0]?.length || 24));
-    this.width = newWidth;
-    this.matrix = newMatrix.map((row) => [...row]);
-    if (label !== undefined) {
-      this.label = label;
-    }
-    this.undoStack.record(this.snapshot());
-    this.notify();
+  public setMatrix(newMatrix: Matrix, label?: string): void {
+    this.commit(cloneMatrix(newMatrix), label);
   }
 
   public setCell(row: number, col: number, level: ContributionLevel): void {
-    if (row < 0 || row >= 7 || col < 0 || col >= this.width) {
-      return;
-    }
-    if (this.matrix[row][col] === level) {
-      return;
-    }
-    this.matrix[row][col] = level;
+    const targetRow = this.matrix[row];
+    if (!targetRow || col < 0 || col >= this.width || targetRow[col] === level) return;
+    targetRow[col] = level;
     this.notify();
   }
 
@@ -109,70 +93,44 @@ export class MatrixStore {
 
   public setWidth(newWidth: number): void {
     const clamped = Math.max(1, Math.min(53, newWidth));
-    if (clamped === this.width) {
-      return;
-    }
-
-    const oldMatrix = this.matrix;
-    const newMatrix = this.createEmptyMatrix(clamped);
-
-    for (let r = 0; r < 7; r++) {
-      for (let c = 0; c < clamped; c++) {
-        if (c < this.width) {
-          newMatrix[r][c] = oldMatrix[r][c];
-        }
-      }
-    }
-
-    this.width = clamped;
-    this.matrix = newMatrix;
-    this.undoStack.record(this.snapshot());
-    this.notify();
+    if (clamped === this.width) return;
+    const resized = Array.from({ length: 7 }, (_row, rowIdx) =>
+      Array.from({ length: clamped }, (_col, colIdx): ContributionLevel =>
+        colIdx < this.width ? cellAt(this.matrix, rowIdx, colIdx) : 0
+      )
+    );
+    this.commit(resized);
   }
 
   public clear(): void {
-    this.matrix = this.createEmptyMatrix(this.width);
-    this.undoStack.record(this.snapshot());
-    this.notify();
+    this.commit(emptyMatrix(this.width));
   }
 
   public invert(): void {
-    for (let r = 0; r < 7; r++) {
-      for (let c = 0; c < this.width; c++) {
-        const current = this.matrix[r][c];
-        this.matrix[r][c] = ((4 - current) as ContributionLevel);
-      }
-    }
-    this.undoStack.record(this.snapshot());
-    this.notify();
+    this.commit(this.matrix.map((row) => row.map((v) => clampLevel(4 - v))));
   }
 
   public nudge(dx: number, dy: number): void {
-    const next = this.createEmptyMatrix(this.width);
+    const next = emptyMatrix(this.width);
     for (let r = 0; r < 7; r++) {
       for (let c = 0; c < this.width; c++) {
         const nr = r + dy;
         const nc = c + dx;
-        if (nr >= 0 && nr < 7 && nc >= 0 && nc < this.width) {
-          next[nr][nc] = this.matrix[r][c];
+        const target = next[nr];
+        if (target && nc >= 0 && nc < this.width) {
+          target[nc] = cellAt(this.matrix, r, c);
         }
       }
     }
-    this.matrix = next;
-    this.undoStack.record(this.snapshot());
-    this.notify();
+    this.commit(next);
   }
 
   public flipHorizontal(): void {
-    this.matrix = this.matrix.map((row) => [...row].reverse());
-    this.undoStack.record(this.snapshot());
-    this.notify();
+    this.commit(this.matrix.map((row) => row.toReversed()));
   }
 
   public flipVertical(): void {
-    this.matrix = [...this.matrix].reverse().map((row) => [...row]);
-    this.undoStack.record(this.snapshot());
-    this.notify();
+    this.commit(this.matrix.toReversed().map((row) => row.slice()));
   }
 
   public subscribe(listener: MatrixListener): () => void {
@@ -194,58 +152,38 @@ export class MatrixStore {
     return this.undoStack.canRedo();
   }
 
+  private applyHistory(state: MatrixSnapshot | undefined): void {
+    if (!state || state.matrix.length !== 7) return;
+    this.width = matrixWidth(state.matrix) || this.width;
+    this.matrix = cloneMatrix(state.matrix);
+    this.label = state.label;
+    this.notify();
+  }
+
   public undo(): void {
-    if (!this.canUndo()) {
-      return;
-    }
-    const state = this.undoStack.undo();
-    if (state && Array.isArray(state.matrix)) {
-      this.width = state.matrix[0].length;
-      this.matrix = state.matrix.map((r) => [...r]);
-      this.label = state.label;
-      this.notify();
-    }
+    if (this.canUndo()) this.applyHistory(this.undoStack.undo());
   }
 
   public redo(): void {
-    if (!this.canRedo()) {
-      return;
-    }
-    const state = this.undoStack.redo();
-    if (state && Array.isArray(state.matrix)) {
-      this.width = state.matrix[0].length;
-      this.matrix = state.matrix.map((r) => [...r]);
-      this.label = state.label;
-      this.notify();
-    }
+    if (this.canRedo()) this.applyHistory(this.undoStack.redo());
   }
 
   public handlePointerDown(row: number, col: number): void {
-    if (row < 0 || row >= 7 || col < 0 || col >= this.width) {
-      return;
-    }
+    if (row < 0 || row >= 7 || col < 0 || col >= this.width) return;
     this.isPointerDown = true;
-    const current = this.matrix[row][col];
-    if (this.activeBrush === 0) {
-      this.currentStrokeBrush = 0;
-    } else if (current === this.activeBrush) {
-      this.currentStrokeBrush = 0;
-    } else {
-      this.currentStrokeBrush = this.activeBrush;
-    }
+    const current = cellAt(this.matrix, row, col);
+    this.currentStrokeBrush =
+      this.activeBrush === 0 || current === this.activeBrush ? 0 : this.activeBrush;
     this.setCell(row, col, this.currentStrokeBrush);
   }
 
   public handlePointerEnter(row: number, col: number): void {
-    if (this.isPointerDown) {
-      this.setCell(row, col, this.currentStrokeBrush);
-    }
+    if (this.isPointerDown) this.setCell(row, col, this.currentStrokeBrush);
   }
 
   public handlePointerUp(): void {
-    if (this.isPointerDown) {
-      this.isPointerDown = false;
-      this.commitPaint();
-    }
+    if (!this.isPointerDown) return;
+    this.isPointerDown = false;
+    this.commitPaint();
   }
 }

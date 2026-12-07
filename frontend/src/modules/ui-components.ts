@@ -1,104 +1,64 @@
 import { definePrimitive } from '@ui-sdk/core';
 import { ContributionLevel } from '../types';
 
-export const segmentedControlPrimitive = definePrimitive({
+const uid = (prefix: string): string => `${prefix}-${Math.random().toString(36).slice(2, 7)}`;
+
+const segmentedPrimitive = definePrimitive({
   name: 'segmented-control',
-  options: {
-    initialValue: 'string'
-  },
-  state: (options: { initialValue?: string }) => ({
-    value: options.initialValue || ''
+  options: { initialValue: 'string' },
+  state: (options: { initialValue?: string }) => ({ value: options.initialValue ?? '' }),
+  api: (ctx) => ({
+    setValue: (value: string) => ctx.store.set({ value }),
+    getValue: () => ctx.store.get().value
   }),
-  api: (context) => ({
-    setValue: (val: string) => context.store.set({ value: val }),
-    getValue: () => context.store.get().value
-  }),
-  slots: (slot) => ({
-    root: slot({
-      attrs: () => ({ role: 'radiogroup' })
-    }),
-    item: slot({
-      attrs: (state: any, props: any) => ({
-        role: 'radio',
-        'aria-checked': String(state.value === props?.value)
-      })
-    })
-  })
+  slots: (slot) => ({ root: slot({}) })
 });
 
-export const sliderPrimitive = definePrimitive({
-  name: 'slider-control',
-  options: {
-    initialValue: 'number',
-    min: 'number',
-    max: 'number'
-  },
+const sliderPrimitive = definePrimitive({
+  name: 'range-slider',
+  options: { initialValue: 'number', min: 'number', max: 'number' },
   state: (options: { initialValue?: number; min?: number; max?: number }) => ({
-    value: options.initialValue !== undefined ? options.initialValue : 128,
-    min: options.min !== undefined ? options.min : 0,
-    max: options.max !== undefined ? options.max : 255
+    value: options.initialValue ?? 0,
+    min: options.min ?? 0,
+    max: options.max ?? 100
   }),
-  api: (context) => ({
-    setValue: (val: number) => context.store.set({ value: val }),
-    getValue: () => context.store.get().value
+  api: (ctx) => ({
+    setValue: (value: number) => {
+      const { min, max } = ctx.store.get();
+      ctx.store.set({ value: Math.max(min, Math.min(max, value)) });
+    },
+    getValue: () => ctx.store.get().value
   }),
-  slots: (slot) => ({
-    root: slot({
-      attrs: (state: any) => ({
-        role: 'slider',
-        'aria-valuenow': state.value,
-        'aria-valuemin': state.min,
-        'aria-valuemax': state.max
-      })
-    })
-  })
+  slots: (slot) => ({ root: slot({}) })
 });
 
-export const toggleSwitchPrimitive = definePrimitive({
+const togglePrimitive = definePrimitive({
   name: 'toggle-switch',
-  options: {
-    initialChecked: 'boolean'
-  },
-  state: (options: { initialChecked?: boolean }) => ({
-    checked: Boolean(options.initialChecked)
+  options: { initialChecked: 'boolean' },
+  state: (options: { initialChecked?: boolean }) => ({ checked: Boolean(options.initialChecked) }),
+  api: (ctx) => ({
+    setChecked: (checked: boolean) => ctx.store.set({ checked }),
+    isChecked: () => ctx.store.get().checked
   }),
-  api: (context) => ({
-    setChecked: (checked: boolean) => context.store.set({ checked }),
-    isChecked: () => context.store.get().checked,
-    toggle: () => context.store.set({ checked: !context.store.get().checked })
-  }),
-  slots: (slot) => ({
-    root: slot({
-      attrs: (state: any) => ({
-        role: 'switch',
-        'aria-checked': String(state.checked)
-      })
-    })
-  })
+  slots: (slot) => ({ root: slot({}) })
 });
 
-export const brushPalettePrimitive = definePrimitive({
+const brushPrimitive = definePrimitive({
   name: 'brush-palette',
-  options: {
-    initialBrush: 'number'
-  },
+  options: { initialBrush: 'number' },
   state: (options: { initialBrush?: ContributionLevel }) => ({
-    brush: (options.initialBrush !== undefined ? options.initialBrush : 4) as ContributionLevel
+    brush: options.initialBrush ?? 4
   }),
-  api: (context) => ({
-    setBrush: (brush: ContributionLevel) => context.store.set({ brush }),
-    getBrush: () => context.store.get().brush as ContributionLevel
+  api: (ctx) => ({
+    setBrush: (brush: ContributionLevel) => ctx.store.set({ brush }),
+    getBrush: () => ctx.store.get().brush
   }),
-  slots: (slot) => ({
-    root: slot({
-      attrs: () => ({ role: 'radiogroup', 'aria-label': 'Brush level selector' })
-    })
-  })
+  slots: (slot) => ({ root: slot({}) })
 });
 
 export interface SegmentedControlProps<T extends string> {
   container: HTMLElement;
-  options: { label: string; value: T; id?: string }[];
+  options: Array<{ label: string; value: T; id?: string }>;
   initialValue: T;
   variant?: 'pill' | 'tabs';
   onChange: (value: T) => void;
@@ -111,69 +71,43 @@ export function createSegmentedControl<T extends string>({
   variant = 'pill',
   onChange
 }: SegmentedControlProps<T>) {
-  const primitiveInstance = segmentedControlPrimitive({
-    id: 'seg-' + Math.random().toString(36).substring(2, 7),
-    initialValue
-  });
-  const api = primitiveInstance.api as {
-    setValue: (val: string) => void;
-    getValue: () => string;
-  };
+  const inst = segmentedPrimitive({ id: uid('seg'), initialValue });
+  const isTabs = variant === 'tabs';
+  const attr = isTabs ? 'aria-selected' : 'aria-checked';
 
   container.innerHTML = '';
-  container.className = variant === 'tabs' ? 'dock-tabs-list' : 'segmented-control';
-  container.setAttribute('role', variant === 'tabs' ? 'tablist' : 'radiogroup');
+  container.className = isTabs ? 'dock-tabs-list' : 'segmented-control';
+  container.setAttribute('role', isTabs ? 'tablist' : 'radiogroup');
 
-  const buttons: { btn: HTMLButtonElement; val: T }[] = [];
-
-  options.forEach((opt) => {
+  const buttons = options.map((opt) => {
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = variant === 'tabs'
-      ? `dock-tab-btn ${opt.value === initialValue ? 'active' : ''}`.trim()
-      : `segmented-button ${opt.value === initialValue ? 'active' : ''}`.trim();
-    if (opt.id) {
-      btn.id = opt.id;
-    }
+    btn.className = isTabs ? 'dock-tab-btn' : 'segmented-button';
+    if (opt.id) btn.id = opt.id;
     btn.textContent = opt.label;
-    btn.setAttribute('role', variant === 'tabs' ? 'tab' : 'radio');
-    btn.setAttribute(variant === 'tabs' ? 'aria-selected' : 'aria-checked', String(opt.value === initialValue));
-
+    btn.setAttribute('role', isTabs ? 'tab' : 'radio');
     btn.addEventListener('click', () => {
-      api.setValue(opt.value);
+      inst.api.setValue(opt.value);
       onChange(opt.value);
     });
-
-    buttons.push({ btn, val: opt.value });
     container.appendChild(btn);
+    return { btn, val: opt.value };
   });
 
-  const syncButtons = () => {
-    const state = primitiveInstance.get() as { value: string };
-    const attr = variant === 'tabs' ? 'aria-selected' : 'aria-checked';
-    buttons.forEach(({ btn, val }) => {
-      const active = val === state.value;
+  const sync = () => {
+    const current = inst.api.getValue();
+    for (const { btn, val } of buttons) {
+      const active = val === current;
       btn.classList.toggle('active', active);
       btn.setAttribute(attr, String(active));
-    });
+    }
   };
-
-  primitiveInstance.subscribe(syncButtons);
+  inst.subscribe(sync);
+  sync();
 
   return {
-    setValue(val: T) {
-      api.setValue(val);
-      syncButtons();
-    },
-    setOptionLabel(val: T, label: string) {
-      const match = buttons.find((b) => b.val === val);
-      if (match) {
-        match.btn.textContent = label;
-      }
-    },
-    getValue() {
-      return api.getValue() as T;
-    }
+    setValue: (val: T) => inst.api.setValue(val),
+    getValue: (): T => options.find((o) => o.value === inst.api.getValue())?.value ?? initialValue
   };
 }
 
@@ -183,88 +117,39 @@ export interface SliderProps {
   max: number;
   initialValue: number;
   label: string;
-  inline?: boolean;
   onChange: (value: number) => void;
 }
 
-export function createSlider({
-  container,
-  min,
-  max,
-  initialValue,
-  label,
-  inline = false,
-  onChange
-}: SliderProps) {
-  const primitiveInstance = sliderPrimitive({
-    id: 'slider-' + Math.random().toString(36).substring(2, 7),
-    initialValue,
-    min,
-    max
-  });
-  const api = primitiveInstance.api as {
-    setValue: (val: number) => void;
-    getValue: () => number;
+export function createSlider({ container, min, max, initialValue, label, onChange }: SliderProps) {
+  const inst = sliderPrimitive({ id: uid('slider'), initialValue, min, max });
+  const inputId = uid('slider-input');
+  const fillPct = (v: number) => Math.max(0, Math.min(100, Math.round(((v - min) / (max - min)) * 100)));
+
+  container.innerHTML = `<label class="control-label" for="${inputId}"><span>${label}</span><span class="slider-display">${initialValue}</span></label><input type="range" id="${inputId}" class="range-slider" min="${min}" max="${max}" value="${initialValue}" />`;
+
+  const input = container.querySelector<HTMLInputElement>('input');
+  const display = container.querySelector<HTMLElement>('.slider-display');
+  if (!input || !display) throw new Error('Failed to initialize slider control');
+
+  const sync = () => {
+    const val = inst.api.getValue();
+    input.value = String(val);
+    display.textContent = String(val);
+    input.style.setProperty('--slider-fill', `${fillPct(val)}%`);
   };
-
-  const inputId = 'slider-input-' + Math.random().toString(36).substring(2, 7);
-  const initialPercent = Math.max(0, Math.min(100, Math.round(((initialValue - min) / (max - min)) * 100)));
-
-  if (inline) {
-    container.innerHTML = `
-      <div class="inline-slider-wrap">
-        <label class="inline-slider-label" for="${inputId}">${label}</label>
-        <input type="range" id="${inputId}" class="range-slider" min="${min}" max="${max}" value="${initialValue}" style="--slider-fill: ${initialPercent}%;" />
-        <span class="slider-display">${initialValue}</span>
-      </div>
-    `;
-  } else {
-    container.innerHTML = `
-      <label class="control-label" for="${inputId}">
-        <span>${label}</span>
-        <span class="slider-display">${initialValue}</span>
-      </label>
-      <input type="range" id="${inputId}" class="range-slider" min="${min}" max="${max}" value="${initialValue}" style="--slider-fill: ${initialPercent}%;" />
-    `;
-  }
-
-  const input = container.querySelector('input') as HTMLInputElement;
-  const display = container.querySelector('.slider-display') as HTMLElement;
-
-  function updateVisualFill(val: number) {
-    const percent = Math.max(0, Math.min(100, Math.round(((val - min) / (max - min)) * 100)));
-    input.style.setProperty('--slider-fill', `${percent}%`);
-  }
 
   input.addEventListener('input', () => {
     const val = Number(input.value);
-    api.setValue(val);
-    display.textContent = String(val);
-    updateVisualFill(val);
+    inst.api.setValue(val);
     onChange(val);
   });
 
-  primitiveInstance.subscribe(() => {
-    const state = primitiveInstance.get() as { value: number };
-    input.value = String(state.value);
-    display.textContent = String(state.value);
-    updateVisualFill(state.value);
-  });
+  inst.subscribe(sync);
+  sync();
 
   return {
-    setValue(val: number) {
-      api.setValue(val);
-      input.value = String(val);
-      display.textContent = String(val);
-      updateVisualFill(val);
-    },
-    getValue() {
-      return api.getValue();
-    },
-    setEnabled(enabled: boolean) {
-      input.disabled = !enabled;
-      container.style.opacity = enabled ? '1' : '0.4';
-    }
+    setValue: (val: number) => inst.api.setValue(val),
+    getValue: () => inst.api.getValue()
   };
 }
 
@@ -275,52 +160,25 @@ export interface ToggleSwitchProps {
   onChange: (checked: boolean) => void;
 }
 
-export function createToggleSwitch({
-  container,
-  label,
-  initialChecked,
-  onChange
-}: ToggleSwitchProps) {
-  const primitiveInstance = toggleSwitchPrimitive({
-    id: 'toggle-' + Math.random().toString(36).substring(2, 7),
-    initialChecked
-  });
-  const api = primitiveInstance.api as {
-    setChecked: (checked: boolean) => void;
-    isChecked: () => boolean;
-  };
+export function createToggleSwitch({ container, label, initialChecked, onChange }: ToggleSwitchProps) {
+  const inst = togglePrimitive({ id: uid('toggle'), initialChecked });
+  const toggleId = uid('toggle-input');
+  container.innerHTML = `<div class="toggle-switch-wrapper"><label class="control-label" for="${toggleId}">${label}</label><label class="toggle-switch" for="${toggleId}"><input type="checkbox" id="${toggleId}" ${initialChecked ? 'checked' : ''} /><span class="slider-knob"></span></label></div>`;
 
-  const toggleId = 'toggle-input-' + Math.random().toString(36).substring(2, 7);
-  container.innerHTML = `
-    <div class="toggle-switch-wrapper">
-      <label class="control-label" for="${toggleId}">${label}</label>
-      <label class="toggle-switch" for="${toggleId}">
-        <input type="checkbox" id="${toggleId}" ${initialChecked ? 'checked' : ''} />
-        <span class="slider-knob"></span>
-      </label>
-    </div>
-  `;
-
-  const input = container.querySelector('input') as HTMLInputElement;
+  const input = container.querySelector<HTMLInputElement>('input');
+  if (!input) throw new Error('Failed to initialize toggle control');
 
   input.addEventListener('change', () => {
-    api.setChecked(input.checked);
+    inst.api.setChecked(input.checked);
     onChange(input.checked);
   });
-
-  primitiveInstance.subscribe(() => {
-    const state = primitiveInstance.get() as { checked: boolean };
-    input.checked = state.checked;
+  inst.subscribe(() => {
+    input.checked = inst.api.isChecked();
   });
 
   return {
-    setChecked(checked: boolean) {
-      api.setChecked(checked);
-      input.checked = checked;
-    },
-    isChecked() {
-      return api.isChecked();
-    }
+    setChecked: (checked: boolean) => inst.api.setChecked(checked),
+    isChecked: () => inst.api.isChecked()
   };
 }
 
@@ -331,65 +189,42 @@ export interface BrushPaletteProps {
   onChange: (level: ContributionLevel) => void;
 }
 
-export function createBrushPalette({
-  container,
-  initialBrush,
-  showLabel = false,
-  onChange
-}: BrushPaletteProps) {
-  const primitiveInstance = brushPalettePrimitive({
-    id: 'brush-' + Math.random().toString(36).substring(2, 7),
-    initialBrush
-  });
-  const api = primitiveInstance.api as {
-    setBrush: (brush: ContributionLevel) => void;
-    getBrush: () => ContributionLevel;
-  };
-
+export function createBrushPalette({ container, initialBrush, showLabel = false, onChange }: BrushPaletteProps) {
+  const inst = brushPrimitive({ id: uid('brush'), initialBrush });
   container.className = 'brush-palette';
   container.setAttribute('role', 'radiogroup');
   container.setAttribute('aria-label', 'Brush shade');
-  container.innerHTML = showLabel ? `<span class="brush-palette-label">Brush</span>` : '';
+  container.innerHTML = showLabel ? '<span class="brush-palette-label">Brush</span>' : '';
 
-  const levels: ContributionLevel[] = [0, 1, 2, 3, 4];
-  const chips: { el: HTMLButtonElement; level: ContributionLevel }[] = [];
-
-  levels.forEach((lvl) => {
+  const levels: readonly ContributionLevel[] = [0, 1, 2, 3, 4];
+  const chips = levels.map((lvl) => {
     const chip = document.createElement('button');
     chip.type = 'button';
-    chip.className = `brush-chip brush-${lvl} ${lvl === initialBrush ? 'active' : ''}`.trim();
+    chip.className = `brush-chip brush-${lvl}`;
     chip.setAttribute('role', 'radio');
-    chip.setAttribute('aria-checked', String(lvl === initialBrush));
     chip.setAttribute('aria-label', lvl === 0 ? 'Erase (shortcut 0)' : `Shade level ${lvl} (shortcut ${lvl})`);
     chip.title = lvl === 0 ? 'Erase (0)' : `Shade Level ${lvl} (${lvl})`;
-
     chip.addEventListener('click', () => {
-      api.setBrush(lvl);
+      inst.api.setBrush(lvl);
       onChange(lvl);
     });
-
-    chips.push({ el: chip, level: lvl });
     container.appendChild(chip);
+    return { el: chip, level: lvl };
   });
 
-  const syncChips = () => {
-    const state = primitiveInstance.get() as { brush: ContributionLevel };
-    chips.forEach(({ el, level }) => {
-      const active = level === state.brush;
+  const sync = () => {
+    const current = inst.api.getBrush();
+    for (const { el, level } of chips) {
+      const active = level === current;
       el.classList.toggle('active', active);
       el.setAttribute('aria-checked', String(active));
-    });
+    }
   };
-
-  primitiveInstance.subscribe(syncChips);
+  inst.subscribe(sync);
+  sync();
 
   return {
-    setBrush(level: ContributionLevel) {
-      api.setBrush(level);
-      syncChips();
-    },
-    getBrush() {
-      return api.getBrush();
-    }
+    setBrush: (level: ContributionLevel) => inst.api.setBrush(level),
+    getBrush: () => inst.api.getBrush()
   };
 }

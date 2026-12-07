@@ -11,7 +11,7 @@ import {
   isAppInstallationError,
   unstampArtworkFromGithub
 } from '../deploy-controller';
-import { ArtworkItem, ContributionLevel, UserProfile } from '../../types';
+import { ContributionLevel, DeployableArtwork, UserProfile } from '../../types';
 
 const mockUser: UserProfile = {
   login: 'octocat',
@@ -20,6 +20,25 @@ const mockUser: UserProfile = {
   email: 'octocat@example.com',
   noreply_email: '1+octocat@users.noreply.github.com'
 };
+
+const jsonRes = (body: unknown, status: number = 200): Response =>
+  new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+
+const makeDeployFetchMock = () =>
+  vi.fn().mockImplementation(async (url: string, init?: RequestInit) => {
+    if (url === 'https://api.github.com/repos/octocat/gitstamp-art' && !init?.method) {
+      return jsonRes({
+        name: 'gitstamp-art',
+        owner: { login: 'octocat' },
+        html_url: 'https://github.com/octocat/gitstamp-art',
+        default_branch: 'main'
+      });
+    }
+    if (url.includes('/contents/') && !init?.method) {
+      return new Response(null, { status: 404 });
+    }
+    return new Response(null, { status: 204 });
+  });
 
 describe('deploy-controller payload builders', () => {
   it('builds an empty unstamp art payload with flattenBackground disabled', () => {
@@ -34,21 +53,7 @@ describe('deploy-controller payload builders', () => {
 
   it('builds multi-year deploy payload with rolling current year and calendar past years', () => {
     const matrix: ContributionLevel[][] = Array.from({ length: 7 }, () => [4, 2]);
-    const artwork: ArtworkItem = {
-      id: 'art-1',
-      name: 'Heart',
-      image: null,
-      imageThumbUrl: null,
-      imageFilename: null,
-      imageDims: null,
-      mode: 'grayscale',
-      threshold: 128,
-      isUserManualThreshold: false,
-      invert: false,
-      width: 2,
-      matrix,
-      years: new Set([2026, 2025])
-    };
+    const artwork: DeployableArtwork = { mode: 'grayscale', matrix };
 
     const payload = buildDeployArtPayload({
       user: mockUser,
@@ -75,19 +80,11 @@ describe('deploy-controller payload builders', () => {
     expect(getAppInstallUrl('gitstamp-art')).toBe('https://github.com/apps/gitstamp-art/installations/new');
     expect(getAppInstallUrl('')).toBe('https://github.com/apps/gitstamp-art/installations/new');
 
-    expect(
-      getMissingAppPermissions({
-        administration: 'write',
-        contents: 'write',
-        workflows: 'write'
-      })
-    ).toEqual([]);
-
-    expect(
-      getMissingAppPermissions({
-        contents: 'write'
-      })
-    ).toEqual(['Administration (Read and write)', 'Workflows (Read and write)']);
+    expect(getMissingAppPermissions({ administration: 'write', contents: 'write', workflows: 'write' })).toEqual([]);
+    expect(getMissingAppPermissions({ contents: 'write' })).toEqual([
+      'Administration (Read and write)',
+      'Workflows (Read and write)'
+    ]);
   });
 
   const originalFetch = globalThis.fetch;
@@ -97,21 +94,17 @@ describe('deploy-controller payload builders', () => {
   });
 
   it('refuses to delete a repository during unstamp when art.json is missing', async () => {
-    const fetchMock = vi.fn()
-      .mockResolvedValueOnce({
-        ok: true,
-        status: 200,
-        json: async () => ({
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        jsonRes({
           name: 'personal-app',
           owner: { login: 'octocat' },
           html_url: 'https://github.com/octocat/personal-app',
           default_branch: 'main'
         })
-      } as Response)
-      .mockResolvedValueOnce({
-        ok: false,
-        status: 404
-      } as Response);
+      )
+      .mockResolvedValueOnce(new Response(null, { status: 404 }));
     globalThis.fetch = fetchMock;
 
     await expect(
@@ -124,34 +117,22 @@ describe('deploy-controller payload builders', () => {
         callbacks: { onStep: vi.fn() }
       })
     ).rejects.toThrow('no art.json found');
-
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
   it('deletes a verified GitStamp repository during unstamp so GitHub clears stamped commits', async () => {
-    const fetchMock = vi.fn()
-      .mockResolvedValueOnce({
-        ok: true,
-        status: 200,
-        json: async () => ({
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        jsonRes({
           name: 'gitstamp-art',
           owner: { login: 'octocat' },
           html_url: 'https://github.com/octocat/gitstamp-art',
           default_branch: 'main'
         })
-      } as Response)
-      .mockResolvedValueOnce({
-        ok: true,
-        status: 200,
-        json: async () => ({
-          sha: 'abc123',
-          content: btoa('{"matrix":[]}')
-        })
-      } as Response)
-      .mockResolvedValueOnce({
-        ok: true,
-        status: 204
-      } as Response);
+      )
+      .mockResolvedValueOnce(jsonRes({ sha: 'abc123', content: btoa('{"matrix":[]}') }))
+      .mockResolvedValueOnce(new Response(null, { status: 204 }));
     globalThis.fetch = fetchMock;
 
     await unstampArtworkFromGithub({
@@ -176,34 +157,12 @@ describe('deploy-controller payload builders', () => {
       mode: 'bicolor' as const,
       matrix,
       years: [2024],
-      patterns: {
-        '2024': { type: 'calendar' as const, matrix }
-      },
+      patterns: { '2024': { type: 'calendar' as const, matrix } },
       flattenBackground: true,
       updatedAt: '2026-01-01T00:00:00.000Z'
     };
 
-    const makeFetchMock = () =>
-      vi.fn().mockImplementation(async (url: string, init?: RequestInit) => {
-        if (url === 'https://api.github.com/repos/octocat/gitstamp-art' && !init?.method) {
-          return {
-            ok: true,
-            status: 200,
-            json: async () => ({
-              name: 'gitstamp-art',
-              owner: { login: 'octocat' },
-              html_url: 'https://github.com/octocat/gitstamp-art',
-              default_branch: 'main'
-            })
-          } as Response;
-        }
-        if (url.includes('/contents/') && !init?.method) {
-          return { ok: false, status: 404 } as Response;
-        }
-        return { ok: true, status: 204, json: async () => ({}) } as Response;
-      });
-
-    const fetchDefault = makeFetchMock();
+    const fetchDefault = makeDeployFetchMock();
     globalThis.fetch = fetchDefault;
 
     await deployArtworkToGithub({
@@ -215,106 +174,78 @@ describe('deploy-controller payload builders', () => {
       callbacks: { onStep: vi.fn() }
     });
 
-    const starCallsDefault = fetchDefault.mock.calls.filter(([url]) =>
-      String(url).includes('/user/starred/')
-    );
-    expect(starCallsDefault).toHaveLength(0);
+    expect(fetchDefault.mock.calls.filter(([url]) => String(url).includes('/user/starred/'))).toHaveLength(0);
 
     const ymlPut = fetchDefault.mock.calls.find(
-      ([url, init]) =>
-        String(url).includes('/contents/.github/workflows/render.yml') && init?.method === 'PUT'
+      ([url, init]) => String(url).includes('/contents/.github/workflows/render.yml') && init?.method === 'PUT'
     );
-    expect(ymlPut).toBeDefined();
-    const ymlDecoded = atob(JSON.parse(String(ymlPut![1].body)).content);
-    expect(ymlDecoded).not.toContain('schedule:');
+    expect(atob(JSON.parse(String(ymlPut![1].body)).content)).not.toContain('schedule:');
 
     const previewPut = fetchDefault.mock.calls.find(
       ([url, init]) => String(url).includes('/contents/preview.svg') && init?.method === 'PUT'
     );
-    expect(previewPut).toBeDefined();
     const previewDecoded = atob(JSON.parse(String(previewPut![1].body)).content);
     expect(previewDecoded).toContain('<svg ');
     expect(previewDecoded).toContain('@octocat/gitstamp-art');
 
-    const fetchOptIn = makeFetchMock();
+    const fetchOptIn = makeDeployFetchMock();
     globalThis.fetch = fetchOptIn;
 
     await deployArtworkToGithub({
       token: 'ghu_token',
       user: mockUser,
       repoName: 'gitstamp-art',
-      artData: {
-        ...artData,
-        years: [2026],
-        patterns: { '2026': { type: 'rolling', matrix } }
-      },
+      artData: { ...artData, years: [2026], patterns: { '2026': { type: 'rolling', matrix } } },
       webAppUrl: 'https://gitstamp.carlosblog.com',
       starSourceRepo: true,
       callbacks: { onStep: vi.fn() }
     });
 
-    const starCallsOptIn = fetchOptIn.mock.calls.filter(([url]) =>
-      String(url).includes('/user/starred/kbtale/gitstamp')
-    );
-    expect(starCallsOptIn).toHaveLength(1);
-    expect(starCallsOptIn[0][1].method).toBe('PUT');
+    const starCalls = fetchOptIn.mock.calls.filter(([url]) => String(url).includes('/user/starred/kbtale/gitstamp'));
+    expect(starCalls).toHaveLength(1);
+    expect(starCalls[0][1].method).toBe('PUT');
 
     const rollingYmlPut = fetchOptIn.mock.calls.find(
-      ([url, init]) =>
-        String(url).includes('/contents/.github/workflows/render.yml') && init?.method === 'PUT'
+      ([url, init]) => String(url).includes('/contents/.github/workflows/render.yml') && init?.method === 'PUT'
     );
-    const rollingYmlDecoded = atob(JSON.parse(String(rollingYmlPut![1].body)).content);
-    expect(rollingYmlDecoded).toContain('schedule:');
-    expect(rollingYmlDecoded).toMatch(/cron: '\d{1,2} \d{1,2} \* \* 0'/);
+    const rollingDecoded = atob(JSON.parse(String(rollingYmlPut![1].body)).content);
+    expect(rollingDecoded).toContain('schedule:');
+    expect(rollingDecoded).toMatch(/cron: '\d{1,2} \d{1,2} \* \* 0'/);
   });
 
   it('estimates commit volume and flags warning and hard-limit thresholds accurately', () => {
     const denseMatrix: ContributionLevel[][] = Array.from({ length: 7 }, () =>
-      new Array<ContributionLevel>(20).fill(4)
+      Array.from({ length: 20 }, (): ContributionLevel => 4)
     );
-    const art: ArtworkItem = {
-      id: 'art-dense',
-      name: 'Dense',
-      image: null,
-      imageThumbUrl: null,
-      imageFilename: null,
-      imageDims: null,
-      mode: 'bicolor',
-      threshold: 128,
-      isUserManualThreshold: false,
-      invert: false,
-      width: 20,
-      matrix: denseMatrix,
-      years: new Set([2026])
-    };
+    const art: DeployableArtwork = { mode: 'bicolor', matrix: denseMatrix };
 
-    const quietEstimate = estimateDeployCommits({
+    const quiet = estimateDeployCommits({
       assignedYears: [2026],
       getArtworkForYear: () => art,
       dayCountsByYear: new Map(),
       flattenBackground: true
     });
-    expect(quietEstimate.totalCommits).toBe(140 * 6);
-    expect(quietEstimate.exceedsWarning).toBe(false);
-    expect(quietEstimate.exceedsHardLimit).toBe(false);
+    expect(quiet.totalCommits).toBe(140 * 6);
+    expect(quiet.exceedsWarning).toBe(false);
+    expect(quiet.exceedsHardLimit).toBe(false);
 
-    const busyEstimate = estimateDeployCommits({
+    const busy = estimateDeployCommits({
       assignedYears: [2026],
       getArtworkForYear: () => art,
       dayCountsByYear: new Map([[2026, [2, 5, 10, 12]]]),
       flattenBackground: true
     });
-    expect(busyEstimate.totalCommits).toBeGreaterThan(DEPLOY_COMMIT_WARNING_THRESHOLD);
-    expect(busyEstimate.exceedsWarning).toBe(true);
-    expect(busyEstimate.exceedsHardLimit).toBe(false);
+    expect(busy.totalCommits).toBeGreaterThan(DEPLOY_COMMIT_WARNING_THRESHOLD);
+    expect(busy.exceedsWarning).toBe(true);
+    expect(busy.exceedsHardLimit).toBe(false);
 
-    const extremeEstimate = estimateDeployCommits({
+    const extreme = estimateDeployCommits({
       assignedYears: [2026],
       getArtworkForYear: () => art,
       dayCountsByYear: new Map([[2026, [10, 20, 40, 60]]]),
       flattenBackground: true
     });
-    expect(extremeEstimate.totalCommits).toBeGreaterThan(DEPLOY_COMMIT_HARD_LIMIT);
-    expect(extremeEstimate.exceedsHardLimit).toBe(true);
+    expect(extreme.totalCommits).toBeGreaterThan(DEPLOY_COMMIT_HARD_LIMIT);
+    expect(extreme.exceedsHardLimit).toBe(true);
   });
 });

@@ -1,0 +1,40 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["typescript", "unicorn", "oxc"],
+  "categories": {
+    "correctness": "error",
+    "suspicious": "error",
+    "perf": "error"
+  },
+  "options": {
+    "typeAware": true
+  },
+  "ignorePatterns": ["dist/**"],
+  "rules": {
+    "eslint/complexity": ["error", { "max": 12 }],
+    "eslint/max-depth": ["error", { "max": 3 }],
+    "eslint/max-lines-per-function": [
+      "error",
+      { "max": 85, "skipBlankLines": true, "skipComments": true }
+    ],
+    "eslint/eqeqeq": "error",
+    "eslint/no-var": "error",
+    "eslint/prefer-const": "error",
+    "eslint/no-nested-ternary": "error",
+    "typescript/no-explicit-any": "error",
+    "typescript/no-non-null-assertion": "error",
+    "typescript/no-floating-promises": "error",
+    "typescript/switch-exhaustiveness-check": "error",
+    "typescript/no-unnecessary-type-assertion": "error",
+    "oxc/no-accumulating-spread": "error"
+  },
+  "overrides": [
+    {
+      "files": ["src/**/__tests__/**"],
+      "rules": {
+        "eslint/max-lines-per-function": "off",
+        "typescript/no-non-null-assertion": "off"
+      }
+    }
+  ]
+}
