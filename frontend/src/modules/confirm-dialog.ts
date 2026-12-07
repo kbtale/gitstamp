@@ -8,7 +8,7 @@ export interface ConfirmDialogOptions {
 
 export function showConfirmDialog(options: ConfirmDialogOptions): Promise<boolean> {
   return new Promise((resolve) => {
-    const previouslyFocused = document.activeElement as HTMLElement | null;
+    const previouslyFocused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
 
     const backdrop = document.createElement('div');
     backdrop.className = 'dialog-backdrop';

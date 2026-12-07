@@ -1232,18 +1232,15 @@ input:focus-visible {
   scrollbar-color: rgba(255, 255, 255, 0.18) transparent;
 }
 
-.monument-grid-area::-webkit-scrollbar,
-.layers-dock-row::-webkit-scrollbar {
+.monument-grid-area::-webkit-scrollbar {
   height: 6px;
 }
 
-.monument-grid-area::-webkit-scrollbar-track,
-.layers-dock-row::-webkit-scrollbar-track {
+.monument-grid-area::-webkit-scrollbar-track {
   background: transparent;
 }
 
-.monument-grid-area::-webkit-scrollbar-thumb,
-.layers-dock-row::-webkit-scrollbar-thumb {
+.monument-grid-area::-webkit-scrollbar-thumb {
   background-color: rgba(255, 255, 255, 0.18);
   border-radius: var(--radius-full);
 }
@@ -1478,25 +1475,6 @@ input:focus-visible {
   border-radius: 2px 2px 0 0;
   background-color: var(--color-accent-bright);
   box-shadow: 0 0 10px var(--color-accent-glow);
-}
-
-.dock-width-control {
-  flex: 1;
-  max-width: 300px;
-  min-width: 180px;
-}
-
-.inline-slider-wrap {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-}
-
-.inline-slider-label {
-  font-size: 0.78rem;
-  font-weight: 500;
-  color: var(--color-text-muted);
-  white-space: nowrap;
 }
 
 .dock-utility-actions {
@@ -2279,43 +2257,8 @@ input:focus-visible {
   color: #ff7b72;
 }
 
-.btn-add-layer-card {
-  min-width: 112px;
-  padding: 0.6rem 0.9rem;
-  border-radius: var(--radius-md);
-  border: 1px dashed var(--color-border-strong);
-  background-color: rgba(255, 255, 255, 0.02);
-  color: var(--color-text-muted);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 0.35rem;
-  font-size: 0.76rem;
-  font-weight: 600;
-  cursor: pointer;
-  flex-shrink: 0;
-  transition: border-color var(--duration-fast) var(--ease-out), color var(--duration-fast) var(--ease-out), background-color var(--duration-fast) var(--ease-out), transform 110ms var(--ease-out);
-}
-
-.btn-add-layer-card:hover {
-  border-color: var(--color-accent-border);
-  color: var(--color-accent-bright);
-  background-color: var(--color-accent-soft);
-}
-
-.btn-add-layer-card:active {
-  transform: scale(0.97);
-}
-
 .file-input-hidden {
   display: none;
-}
-
-.control-group {
-  display: flex;
-  flex-direction: column;
-  gap: 0.4rem;
 }
 
 .control-label {
@@ -3167,12 +3110,6 @@ kbd {
   .dock-header {
     padding: 0.35rem 0.75rem 0.6rem;
     gap: 0.65rem;
-  }
-
-  .dock-width-control {
-    order: 3;
-    flex-basis: 100%;
-    max-width: none;
   }
 }
 

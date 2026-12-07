@@ -1,6 +1,7 @@
-import { ContributionLevel } from '../types';
+import { ContributionLevel, Matrix } from '../types';
+import { emptyMatrix } from './matrix-utils';
 
-const FONT_5X7: Record<string, string[]> = {
+const FONT_5X7: Record<string, readonly string[]> = {
   A: ['01110', '10001', '10001', '11111', '10001', '10001', '10001'],
   B: ['11110', '10001', '10001', '11110', '10001', '10001', '11110'],
   C: ['01110', '10001', '10000', '10000', '10000', '10001', '01110'],
@@ -58,47 +59,39 @@ const FONT_5X7: Record<string, string[]> = {
   ')': ['10', '01', '01', '01', '01', '01', '10']
 };
 
+const FALLBACK_GLYPH = FONT_5X7['?'] ?? ['01110', '10001', '00001', '00110', '00100', '00000', '00100'];
+
 export interface PixelTextOptions {
   shade?: ContributionLevel;
   spacing?: number;
   maxWidth?: number;
 }
 
-export function renderTextToMatrix(
-  input: string,
-  options: PixelTextOptions = {}
-): ContributionLevel[][] {
+function appendGlyph(rows: Matrix, glyph: readonly string[], shade: ContributionLevel, gap: ContributionLevel[]): void {
+  for (let r = 0; r < 7; r++) {
+    const target = rows[r];
+    if (!target) continue;
+    if (gap.length > 0) target.push(...gap);
+    for (const bit of glyph[r] ?? '') {
+      target.push(bit === '1' ? shade : 0);
+    }
+  }
+}
+
+export function renderTextToMatrix(input: string, options: PixelTextOptions = {}): Matrix {
   const shade: ContributionLevel = options.shade && options.shade > 0 ? options.shade : 4;
   const spacing = Math.max(0, Math.min(3, options.spacing ?? 1));
   const maxWidth = Math.max(1, Math.min(53, options.maxWidth ?? 53));
   const normalized = input.trim().toUpperCase();
+  if (!normalized) return emptyMatrix(1);
 
-  if (!normalized) {
-    return Array.from({ length: 7 }, () => new Array<ContributionLevel>(1).fill(0));
-  }
-
-  const rows: ContributionLevel[][] = Array.from({ length: 7 }, () => []);
+  const rows: Matrix = Array.from({ length: 7 }, () => []);
+  const gap = Array.from({ length: spacing }, (): ContributionLevel => 0);
 
   for (let idx = 0; idx < normalized.length; idx++) {
-    const ch = normalized[idx];
-    const glyph = FONT_5X7[ch] || FONT_5X7['?'];
-    const glyphWidth = glyph[0].length;
-
-    if (idx > 0 && spacing > 0) {
-      for (let r = 0; r < 7; r++) {
-        for (let s = 0; s < spacing; s++) {
-          rows[r].push(0);
-        }
-      }
-    }
-
-    for (let r = 0; r < 7; r++) {
-      for (let c = 0; c < glyphWidth; c++) {
-        rows[r].push(glyph[r][c] === '1' ? shade : 0);
-      }
-    }
+    const glyph = FONT_5X7[normalized[idx] ?? '?'] ?? FALLBACK_GLYPH;
+    appendGlyph(rows, glyph, shade, idx > 0 ? gap : []);
   }
 
-  const clampedWidth = Math.max(1, Math.min(maxWidth, rows[0].length));
-  return rows.map((row) => row.slice(0, clampedWidth));
+  return rows.map((row) => row.slice(0, maxWidth));
 }

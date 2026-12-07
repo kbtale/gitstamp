@@ -1,33 +1,35 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { checkAppInstallation, createPublicRepo, deleteRepo, starRepo } from '../github-api';
-import { setStoredToken, getStoredToken } from '../auth-pkce';
+import { getStoredToken, setStoredToken } from '../auth-pkce';
+
+const jsonRes = (body: unknown, status: number = 200, statusText: string = 'OK'): Response =>
+  new Response(JSON.stringify(body), { status, statusText, headers: { 'Content-Type': 'application/json' } });
 
 describe('github-api auth and installation checks', () => {
   const originalFetch = globalThis.fetch;
+  let dispatchEventMock = vi.fn();
 
   beforeEach(() => {
     const store = new Map<string, string>();
     const storageMock = {
       getItem: (key: string) => store.get(key) ?? null,
-      setItem: (key: string, val: string) => {
-        store.set(key, val);
-      },
-      removeItem: (key: string) => {
-        store.delete(key);
-      },
+      setItem: (key: string, val: string) => { store.set(key, val); },
+      removeItem: (key: string) => { store.delete(key); },
       clear: () => store.clear()
     };
+    dispatchEventMock = vi.fn();
     vi.stubGlobal('sessionStorage', storageMock);
     vi.stubGlobal('localStorage', storageMock);
-    vi.stubGlobal('window', {
-      dispatchEvent: vi.fn()
-    });
-    vi.stubGlobal('CustomEvent', class CustomEvent {
-      type: string;
-      constructor(type: string) {
-        this.type = type;
+    vi.stubGlobal('window', { dispatchEvent: dispatchEventMock });
+    vi.stubGlobal(
+      'CustomEvent',
+      class CustomEvent {
+        type: string;
+        constructor(type: string) {
+          this.type = type;
+        }
       }
-    });
+    );
   });
 
   afterEach(() => {
@@ -37,38 +39,21 @@ describe('github-api auth and installation checks', () => {
 
   it('keeps auth token intact on 403 integration errors and only clears on 401', async () => {
     setStoredToken('ghu_valid_token');
-    globalThis.fetch = vi.fn().mockResolvedValue({
-      ok: false,
-      status: 403,
-      statusText: 'Forbidden',
-      json: async () => ({ message: 'Resource not accessible by integration' })
-    } as Response);
+    globalThis.fetch = vi.fn().mockResolvedValue(jsonRes({ message: 'Resource not accessible by integration' }, 403, 'Forbidden'));
 
-    await expect(createPublicRepo('ghu_valid_token', 'gitstamp-art')).rejects.toThrow(
-      'Resource not accessible by integration'
-    );
+    await expect(createPublicRepo('ghu_valid_token', 'gitstamp-art')).rejects.toThrow('Resource not accessible by integration');
     expect(getStoredToken()).toBe('ghu_valid_token');
-    expect((window.dispatchEvent as any)).not.toHaveBeenCalled();
+    expect(dispatchEventMock).not.toHaveBeenCalled();
 
-    globalThis.fetch = vi.fn().mockResolvedValue({
-      ok: false,
-      status: 401,
-      statusText: 'Unauthorized',
-      json: async () => ({ message: 'Bad credentials' })
-    } as Response);
-
-    await expect(createPublicRepo('ghu_valid_token', 'gitstamp-art')).rejects.toThrow(
-      'Bad credentials'
-    );
+    globalThis.fetch = vi.fn().mockResolvedValue(jsonRes({ message: 'Bad credentials' }, 401, 'Unauthorized'));
+    await expect(createPublicRepo('ghu_valid_token', 'gitstamp-art')).rejects.toThrow('Bad credentials');
     expect(getStoredToken()).toBeNull();
-    expect((window.dispatchEvent as any)).toHaveBeenCalledTimes(1);
+    expect(dispatchEventMock).toHaveBeenCalledTimes(1);
   });
 
-  it('detects GitHub App installation metadata for the user account', async () => {
-    globalThis.fetch = vi.fn().mockResolvedValue({
-      ok: true,
-      status: 200,
-      json: async () => ({
+  it('detects GitHub App installation metadata as a discriminated union', async () => {
+    globalThis.fetch = vi.fn().mockResolvedValue(
+      jsonRes({
         total_count: 1,
         installations: [
           {
@@ -76,54 +61,29 @@ describe('github-api auth and installation checks', () => {
             account: { login: 'kbtale' },
             repository_selection: 'all',
             html_url: 'https://github.com/settings/installations/123',
-            permissions: {
-              administration: 'write',
-              contents: 'write',
-              workflows: 'write'
-            }
+            permissions: { administration: 'write', contents: 'write', workflows: 'write' }
           }
         ]
       })
-    } as Response);
+    );
 
     await expect(checkAppInstallation('ghu_token', 'kbtale')).resolves.toEqual({
-      installed: true,
+      kind: 'installed',
       installationId: 123,
       repositorySelection: 'all',
       htmlUrl: 'https://github.com/settings/installations/123',
-      permissions: {
-        administration: 'write',
-        contents: 'write',
-        workflows: 'write'
-      }
+      permissions: { administration: 'write', contents: 'write', workflows: 'write' }
     });
 
-    globalThis.fetch = vi.fn().mockResolvedValue({
-      ok: true,
-      status: 200,
-      json: async () => ({
-        total_count: 0,
-        installations: []
-      })
-    } as Response);
+    globalThis.fetch = vi.fn().mockResolvedValue(jsonRes({ total_count: 0, installations: [] }));
+    await expect(checkAppInstallation('ghu_token', 'kbtale')).resolves.toEqual({ kind: 'not-installed' });
 
-    await expect(checkAppInstallation('ghu_token', 'kbtale')).resolves.toEqual({
-      installed: false
-    });
-
-    globalThis.fetch = vi.fn().mockResolvedValue({
-      ok: false,
-      status: 500
-    } as Response);
-
-    await expect(checkAppInstallation('ghu_token', 'kbtale')).resolves.toBeNull();
+    globalThis.fetch = vi.fn().mockResolvedValue(new Response(null, { status: 500 }));
+    await expect(checkAppInstallation('ghu_token', 'kbtale')).resolves.toEqual({ kind: 'unknown' });
   });
 
   it('stars the repository with clean headers and fails safely on 403', async () => {
-    const fetchMock = vi.fn().mockResolvedValue({
-      ok: true,
-      status: 204
-    } as Response);
+    const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 204 }));
     globalThis.fetch = fetchMock;
 
     await expect(starRepo('ghu_token', 'kbtale', 'gitstamp')).resolves.toBe(true);
@@ -138,24 +98,18 @@ describe('github-api auth and installation checks', () => {
         })
       })
     );
-    const headers = fetchMock.mock.calls[0][1].headers as Record<string, string>;
-    expect(headers['Content-Length']).toBeUndefined();
+    const callInit = fetchMock.mock.calls[0]?.[1];
+    expect(callInit?.headers?.['Content-Length']).toBeUndefined();
 
     setStoredToken('ghu_token');
-    globalThis.fetch = vi.fn().mockResolvedValue({
-      ok: false,
-      status: 403
-    } as Response);
+    globalThis.fetch = vi.fn().mockResolvedValue(new Response(null, { status: 403 }));
     await expect(starRepo('ghu_token', 'kbtale', 'gitstamp')).resolves.toBe(false);
     expect(getStoredToken()).toBe('ghu_token');
   });
 
   it('deletes a repository cleanly and preserves auth on 403', async () => {
     setStoredToken('ghu_token');
-    const fetchMock = vi.fn().mockResolvedValue({
-      ok: true,
-      status: 204
-    } as Response);
+    const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 204 }));
     globalThis.fetch = fetchMock;
 
     await expect(deleteRepo('ghu_token', 'kbtale', 'gitstamp-art')).resolves.toBeUndefined();
@@ -170,16 +124,8 @@ describe('github-api auth and installation checks', () => {
       })
     );
 
-    globalThis.fetch = vi.fn().mockResolvedValue({
-      ok: false,
-      status: 403,
-      statusText: 'Forbidden',
-      json: async () => ({ message: 'Resource not accessible by integration' })
-    } as Response);
-
-    await expect(deleteRepo('ghu_token', 'kbtale', 'gitstamp-art')).rejects.toThrow(
-      'Resource not accessible by integration'
-    );
+    globalThis.fetch = vi.fn().mockResolvedValue(jsonRes({ message: 'Resource not accessible by integration' }, 403, 'Forbidden'));
+    await expect(deleteRepo('ghu_token', 'kbtale', 'gitstamp-art')).rejects.toThrow('Resource not accessible by integration');
     expect(getStoredToken()).toBe('ghu_token');
   });
 });

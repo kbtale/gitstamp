@@ -5,12 +5,15 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "lint": "oxlint --config .oxlintrc.json --type-aware --deny-warnings src",
     "typecheck": "tsc --noEmit",
     "build": "tsc && vite build",
     "test": "vitest run",
     "preview": "vite preview"
   },
   "devDependencies": {
+    "oxlint": "^1.96.0",
+    "oxlint-tsgolint": "^7.0.2009",
     "typescript": "^5.8.2",
     "vite": "^6.2.0",
     "vitest": "^5.1.2"

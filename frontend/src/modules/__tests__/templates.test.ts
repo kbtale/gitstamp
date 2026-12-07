@@ -9,7 +9,7 @@ import { ContributionLevel } from '../../types';
 
 describe('generateReadme', () => {
   const sampleMatrix: ContributionLevel[][] = Array.from({ length: 7 }, () =>
-    new Array<ContributionLevel>(20).fill(4)
+    Array.from({ length: 20 }, (): ContributionLevel => 4)
   );
 
   it('includes visual GitStamp logo, preview.svg embed, CTA, AI agent prompt, and How It Works without emoji grids', () => {
@@ -71,7 +71,7 @@ describe('generateReadme', () => {
 
   it('renders an XML-safe multi-year preview SVG with GitStamp branding and authentic GitHub greens', () => {
     const secondMatrix: ContributionLevel[][] = Array.from({ length: 7 }, () =>
-      new Array<ContributionLevel>(10).fill(2)
+      Array.from({ length: 10 }, (): ContributionLevel => 2)
     );
     const svg = generateArtworkPreviewSvg({
       authorName: 'dev<test>',

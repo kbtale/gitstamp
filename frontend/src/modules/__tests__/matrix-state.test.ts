@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { MatrixStore } from '../matrix-state';
 
+const fillMatrix = (w: number, v: 0 | 1 | 2 | 3 | 4) =>
+  Array.from({ length: 7 }, () => Array.from({ length: w }, () => v));
+
 describe('MatrixStore', () => {
   it('clamps initial width and resize bounds between 1 and 53', () => {
     const tooSmall = new MatrixStore(0);
@@ -67,15 +70,15 @@ describe('MatrixStore', () => {
   });
 
   it('starts with empty undo history for initial matrix and syncs width and label on undo/redo', () => {
-    const initial = Array.from({ length: 7 }, () => new Array(10).fill(4) as (0 | 1 | 2 | 3 | 4)[]);
+    const initial = fillMatrix(10, 4);
     const store = new MatrixStore(10, initial, 'GITSTAMP');
 
     expect(store.canUndo()).toBe(false);
     expect(store.canRedo()).toBe(false);
     expect(store.getLabel()).toBe('GITSTAMP');
 
-    const buildMatrix = Array.from({ length: 7 }, () => new Array(31).fill(4) as (0 | 1 | 2 | 3 | 4)[]);
-    const heartMatrix = Array.from({ length: 7 }, () => new Array(9).fill(3) as (0 | 1 | 2 | 3 | 4)[]);
+    const buildMatrix = fillMatrix(31, 4);
+    const heartMatrix = fillMatrix(9, 3);
 
     store.setMatrix(buildMatrix, 'BUILD');
     store.setMatrix(heartMatrix, 'Heart');

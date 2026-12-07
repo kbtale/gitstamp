@@ -91,24 +91,18 @@ describe('render.mjs safety and scheduling', () => {
     const mockCalendar = {
       weeks: [{ contributionDays: [{ date: '2026-01-01', contributionCount: 4, contributionLevel: 'SECOND_QUARTILE' }] }]
     };
-    const fetchMock = vi.fn().mockResolvedValue({
-      ok: true,
-      json: async () => ({
-        data: {
-          user: {
-            contributionsCollection: {
-              contributionCalendar: mockCalendar
-            }
-          }
-        }
-      })
-    } as Response);
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({ data: { user: { contributionsCollection: { contributionCalendar: mockCalendar } } } }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      )
+    );
     globalThis.fetch = fetchMock;
 
     const result = await fetchContributionCalendar('ghs_actions_token', 'kbtale', '2025-01-01T00:00:00Z', '2025-12-31T23:59:59Z');
     expect(result).toEqual(mockCalendar);
 
-    const body = JSON.parse(fetchMock.mock.calls[0][1].body as string);
+    const body = JSON.parse(String(fetchMock.mock.calls[0][1].body));
     expect(body.query).toContain('user(login: $login)');
     expect(body.query).not.toContain('viewer');
     expect(body.variables).toEqual({
@@ -120,12 +114,12 @@ describe('render.mjs safety and scheduling', () => {
 
   it('falls back to an empty calendar when GraphQL returns errors so rendering still succeeds', async () => {
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    globalThis.fetch = vi.fn().mockResolvedValue({
-      ok: true,
-      json: async () => ({
-        errors: [{ message: 'Something went wrong while executing your query' }]
+    globalThis.fetch = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ errors: [{ message: 'Something went wrong while executing your query' }] }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' }
       })
-    } as Response);
+    );
 
     const calendar = await fetchContributionCalendarSafe('ghs_actions_token', 'kbtale');
     expect(calendar).toEqual({ weeks: [] });

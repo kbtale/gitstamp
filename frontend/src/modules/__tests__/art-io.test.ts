@@ -4,8 +4,9 @@ import { ContributionLevel } from '../../types';
 
 describe('art-io serialization', () => {
   it('roundtrips exported art JSON cleanly', () => {
+    const levels: readonly ContributionLevel[] = [0, 1, 2, 3, 4];
     const matrix: ContributionLevel[][] = Array.from({ length: 7 }, (_, r) => [
-      (r % 5) as ContributionLevel,
+      levels[r % 5] ?? 0,
       4
     ]);
     const serialized = serializeArtMatrix(matrix, 'Demo Art');

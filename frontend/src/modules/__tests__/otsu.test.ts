@@ -15,7 +15,7 @@ describe('otsu thresholding', () => {
   });
 
   it('finds clean separation for bimodal distributions', () => {
-    const hist = new Array<number>(256).fill(0);
+    const hist = Array.from({ length: 256 }, () => 0);
     hist[20] = 500;
     hist[230] = 500;
     const res = calculateOtsu(hist);
@@ -26,7 +26,7 @@ describe('otsu thresholding', () => {
   });
 
   it('returns neutral fallback for empty histogram', () => {
-    const hist = new Array<number>(256).fill(0);
+    const hist = Array.from({ length: 256 }, () => 0);
     const res = calculateOtsu(hist);
     expect(res.threshold).toBe(128);
     expect(res.isBimodal).toBe(false);

@@ -1,8 +1,9 @@
-import { ContributionLevel, ProcessingMode } from '../types';
+import { ContributionLevel, Matrix, ProcessingMode } from '../types';
+import { clampLevel } from './matrix-utils';
 import { calculateOtsu, computeLuminanceHistogram } from './otsu';
 
 export interface ProcessedImageResult {
-  matrix: ContributionLevel[][];
+  matrix: Matrix;
   detectedMode: 'bicolor' | 'grayscale';
   calculatedThreshold: number;
   hasTransparency: boolean;
@@ -20,123 +21,116 @@ export interface ImageProcessingOptions {
   autoDetectInvert?: boolean;
 }
 
+type Rgb = readonly [number, number, number];
+interface Bounds { minX: number; minY: number; maxX: number; maxY: number }
+interface Polarity { perimeterIsDark: boolean; hasAlphaBackground: boolean; hasUniformBorder: boolean; bgRgb: Rgb }
+interface CellSample { lum: number; avgAlpha: number; effAlpha: number }
+
+type QuantizeStrategy =
+  | { kind: 'alpha-mask'; threshold: number; invert: boolean }
+  | { kind: 'alpha-coverage'; gamma: number; invert: boolean }
+  | { kind: 'bicolor'; threshold: number; invert: boolean }
+  | { kind: 'grayscale'; minLum: number; span: number; gamma: number; invert: boolean; cutoffs: number[]; transparent: boolean };
+
+const clamp = (v: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, v));
+const luma = (r: number, g: number, b: number): number => Math.round(0.299 * r + 0.587 * g + 0.114 * b);
+const rgbAt = (data: Uint8ClampedArray, idx: number): [number, number, number, number] => [
+  data[idx] ?? 0,
+  data[idx + 1] ?? 0,
+  data[idx + 2] ?? 0,
+  data[idx + 3] ?? 0
+];
+const manhattanBg = (r: number, g: number, b: number, bg: Rgb): number =>
+  Math.abs(r - bg[0]) + Math.abs(g - bg[1]) + Math.abs(b - bg[2]);
+const sortAsc = (nums: number[]): number[] => nums.toSorted((a, b) => a - b);
+
+function colorDistance(r1: number, g1: number, b1: number, bg: Rgb): number {
+  const rMean = (r1 + bg[0]) * 0.5;
+  const dr = r1 - bg[0];
+  const dg = g1 - bg[1];
+  const db = b1 - bg[2];
+  const raw = Math.sqrt((2 + rMean / 256) * dr * dr + 4 * dg * dg + (2 + (255 - rMean) / 256) * db * db);
+  return Math.min(255, Math.round((raw / 765) * 255));
+}
+
+function percentile(sorted: number[], ratio: number): number {
+  if (sorted.length === 0) return 0;
+  return sorted[clamp(Math.floor(sorted.length * ratio), 0, sorted.length - 1)] ?? 0;
+}
+
 export async function loadImageFromFile(file: File): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
-    reader.onload = () => {
+    reader.addEventListener('load', () => {
       const img = new Image();
-      img.onload = () => resolve(img);
-      img.onerror = () => reject(new Error('Failed to load image'));
-      img.src = reader.result as string;
-    };
-    reader.onerror = () => reject(new Error('Failed to read file'));
+      img.addEventListener('load', () => resolve(img));
+      img.addEventListener('error', () => reject(new Error('Failed to load image')));
+      img.src = typeof reader.result === 'string' ? reader.result : '';
+    });
+    reader.addEventListener('error', () => reject(new Error('Failed to read file')));
     reader.readAsDataURL(file);
   });
 }
 
 export function detectTransparency(imageData: ImageData): boolean {
-  const data = imageData.data;
-  const totalPixels = data.length / 4;
-  let transparentPixels = 0;
-
-  for (let i = 0; i < totalPixels; i++) {
-    const alpha = data[i * 4 + 3];
-    if (alpha < 240) {
-      transparentPixels++;
-    }
+  let transparent = 0;
+  for (let i = 3; i < imageData.data.length; i += 4) {
+    if ((imageData.data[i] ?? 255) < 240) transparent++;
   }
-
-  return transparentPixels > totalPixels * 0.02;
+  return transparent > (imageData.data.length / 4) * 0.02;
 }
 
-interface PolarityAnalysis {
-  perimeterIsDark: boolean;
-  hasAlphaBackground: boolean;
-  hasUniformBorder: boolean;
-  bgRgb: [number, number, number];
-}
+function analyzePolarity(data: Uint8ClampedArray, w: number, h: number): Polarity {
+  let transparent = 0;
+  const lums: number[] = [];
+  const rs: number[] = [];
+  const gs: number[] = [];
+  const bs: number[] = [];
 
-function analyzeImagePolarity(
-  data: Uint8ClampedArray,
-  w: number,
-  h: number
-): PolarityAnalysis {
-  let transparentPerimeter = 0;
-  const perimeterLuminances: number[] = [];
-  const perimeterR: number[] = [];
-  const perimeterG: number[] = [];
-  const perimeterB: number[] = [];
-
-  function samplePixel(idx: number) {
-    if (data[idx + 3] < 128) {
-      transparentPerimeter++;
-    } else {
-      const r = data[idx];
-      const g = data[idx + 1];
-      const b = data[idx + 2];
-      perimeterR.push(r);
-      perimeterG.push(g);
-      perimeterB.push(b);
-      perimeterLuminances.push(Math.round(0.299 * r + 0.587 * g + 0.114 * b));
+  const sample = (idx: number): void => {
+    const [r, g, b, a] = rgbAt(data, idx);
+    if (a < 128) {
+      transparent++;
+      return;
     }
-  }
+    rs.push(r);
+    gs.push(g);
+    bs.push(b);
+    lums.push(luma(r, g, b));
+  };
 
   for (let x = 0; x < w; x++) {
-    samplePixel(x * 4);
-    if (h > 1) {
-      samplePixel(((h - 1) * w + x) * 4);
-    }
+    sample(x * 4);
+    if (h > 1) sample(((h - 1) * w + x) * 4);
   }
-
   for (let y = 1; y < h - 1; y++) {
-    samplePixel((y * w) * 4);
-    if (w > 1) {
-      samplePixel((y * w + (w - 1)) * 4);
-    }
+    sample(y * w * 4);
+    if (w > 1) sample((y * w + (w - 1)) * 4);
   }
 
-  const totalPerimeter = Math.max(1, transparentPerimeter + perimeterLuminances.length);
-  const hasAlphaBackground = transparentPerimeter > totalPerimeter * 0.35;
-
-  let perimeterIsDark = false;
-  let hasUniformBorder = false;
-  let bgRgb: [number, number, number] = [255, 255, 255];
-
-  if (!hasAlphaBackground && perimeterLuminances.length > 0) {
-    const sortedLums = [...perimeterLuminances].sort((a, b) => a - b);
-    const medianLum = sortedLums[Math.floor(sortedLums.length / 2)];
-    perimeterIsDark = medianLum < 120;
-
-    const sortedR = [...perimeterR].sort((a, b) => a - b);
-    const sortedG = [...perimeterG].sort((a, b) => a - b);
-    const sortedB = [...perimeterB].sort((a, b) => a - b);
-    const mid = Math.floor(sortedR.length / 2);
-    bgRgb = [sortedR[mid], sortedG[mid], sortedB[mid]];
-
-    let matchingCount = 0;
-    for (let i = 0; i < perimeterR.length; i++) {
-      const dist = Math.abs(perimeterR[i] - bgRgb[0]) + Math.abs(perimeterG[i] - bgRgb[1]) + Math.abs(perimeterB[i] - bgRgb[2]);
-      if (dist <= 36) {
-        matchingCount++;
-      }
-    }
-    hasUniformBorder = matchingCount >= perimeterR.length * 0.80;
+  const hasAlphaBackground = transparent > Math.max(1, transparent + lums.length) * 0.35;
+  if (hasAlphaBackground || lums.length === 0) {
+    return { perimeterIsDark: false, hasAlphaBackground, hasUniformBorder: false, bgRgb: [255, 255, 255] };
   }
 
-  return { perimeterIsDark, hasAlphaBackground, hasUniformBorder, bgRgb };
+  const bgRgb: Rgb = [percentile(sortAsc(rs), 0.5), percentile(sortAsc(gs), 0.5), percentile(sortAsc(bs), 0.5)];
+  const matching = rs.filter((r, i) => manhattanBg(r, gs[i] ?? 0, bs[i] ?? 0, bgRgb) <= 36).length;
+  return {
+    perimeterIsDark: percentile(sortAsc(lums), 0.5) < 120,
+    hasAlphaBackground: false,
+    hasUniformBorder: matching >= rs.length * 0.8,
+    bgRgb
+  };
 }
 
-function detectContentBounds(
-  data: Uint8ClampedArray,
-  w: number,
-  h: number,
-  hasAlphaBackground: boolean,
-  hasUniformBorder: boolean,
-  bgRgb: [number, number, number]
-): { minX: number; minY: number; maxX: number; maxY: number } {
-  if (!hasAlphaBackground && !hasUniformBorder) {
-    return { minX: 0, minY: 0, maxX: w - 1, maxY: h - 1 };
-  }
+function isContentPixel(data: Uint8ClampedArray, idx: number, polarity: Polarity): boolean {
+  const [r, g, b, a] = rgbAt(data, idx);
+  return polarity.hasAlphaBackground ? a >= 24 : a >= 128 && manhattanBg(r, g, b, polarity.bgRgb) > 36;
+}
+
+function detectBounds(data: Uint8ClampedArray, w: number, h: number, polarity: Polarity): Bounds {
+  const full: Bounds = { minX: 0, minY: 0, maxX: w - 1, maxY: h - 1 };
+  if (!polarity.hasAlphaBackground && !polarity.hasUniformBorder) return full;
 
   let minX = w;
   let minY = h;
@@ -145,123 +139,42 @@ function detectContentBounds(
 
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
-      const idx = (y * w + x) * 4;
-      const a = data[idx + 3];
-      let isContent = false;
-
-      if (hasAlphaBackground) {
-        isContent = a >= 24;
-      } else if (a >= 128) {
-        const dist = Math.abs(data[idx] - bgRgb[0]) + Math.abs(data[idx + 1] - bgRgb[1]) + Math.abs(data[idx + 2] - bgRgb[2]);
-        isContent = dist > 36;
-      }
-
-      if (isContent) {
-        if (x < minX) minX = x;
-        if (x > maxX) maxX = x;
-        if (y < minY) minY = y;
-        if (y > maxY) maxY = y;
-      }
+      if (!isContentPixel(data, (y * w + x) * 4, polarity)) continue;
+      minX = Math.min(minX, x);
+      maxX = Math.max(maxX, x);
+      minY = Math.min(minY, y);
+      maxY = Math.max(maxY, y);
     }
   }
-
-  if (maxX < minX || maxY < minY || (maxX - minX + 1) < 2 || (maxY - minY + 1) < 2) {
-    return { minX: 0, minY: 0, maxX: w - 1, maxY: h - 1 };
-  }
-
-  return { minX, minY, maxX, maxY };
+  return maxX - minX + 1 >= 2 && maxY - minY + 1 >= 2 ? { minX, minY, maxX, maxY } : full;
 }
 
-function perceptualColorDistance(
-  r1: number,
-  g1: number,
-  b1: number,
-  r2: number,
-  g2: number,
-  b2: number
-): number {
-  const rMean = (r1 + r2) * 0.5;
-  const dr = r1 - r2;
-  const dg = g1 - g2;
-  const db = b1 - b2;
-  const raw = Math.sqrt(
-    (2 + rMean / 256) * dr * dr +
-    4 * dg * dg +
-    (2 + (255 - rMean) / 256) * db * db
-  );
-  return Math.min(255, Math.round((raw / 765) * 255));
-}
-
-function computeDistanceHistogram(
-  data: Uint8ClampedArray,
-  bgRgb: [number, number, number]
-): { histogram: number[]; minVal: number; maxVal: number } {
-  const histogram = new Array<number>(256).fill(0);
-  let minVal = 255;
-  let maxVal = 0;
-
-  for (let i = 0; i < data.length; i += 4) {
-    if (data[i + 3] < 128) {
-      continue;
-    }
-    const dist = perceptualColorDistance(data[i], data[i + 1], data[i + 2], bgRgb[0], bgRgb[1], bgRgb[2]);
-    const inverted = 255 - dist;
-    histogram[inverted]++;
-    if (inverted < minVal) minVal = inverted;
-    if (inverted > maxVal) maxVal = inverted;
+function drawScaled(img: HTMLImageElement, origW: number, origH: number): HTMLCanvasElement {
+  let scale = Math.min(1, 256 / Math.max(1, origW, origH));
+  if (Math.round(origH * scale) < Math.min(origH, 56)) {
+    scale = Math.min(1, Math.min(origH, 56) / Math.max(1, origH));
+  }
+  let targetW = Math.max(1, Math.round(origW * scale));
+  let targetH = Math.max(1, Math.round(origH * scale));
+  if (targetW > 512) {
+    targetH = Math.max(1, Math.round(targetH * (512 / targetW)));
+    targetW = 512;
   }
 
-  return { histogram, minVal, maxVal };
-}
-
-function computeAnalysisDimensions(origW: number, origH: number): { w: number; h: number } {
-  const maxLongDim = 512;
-  const targetBase = 256;
-  const minShortH = Math.min(origH, 56);
-
-  let scale = Math.min(1, targetBase / Math.max(1, Math.max(origW, origH)));
-  let h = Math.max(1, Math.round(origH * scale));
-  if (h < minShortH) {
-    scale = Math.min(1, minShortH / Math.max(1, origH));
-  }
-
-  let w = Math.max(1, Math.round(origW * scale));
-  h = Math.max(1, Math.round(origH * scale));
-
-  if (w > maxLongDim) {
-    const clampScale = maxLongDim / w;
-    w = maxLongDim;
-    h = Math.max(1, Math.round(h * clampScale));
-  }
-
-  return { w, h };
-}
-
-function drawScaledToCanvas(
-  img: HTMLImageElement,
-  origW: number,
-  origH: number,
-  targetW: number,
-  targetH: number
-): HTMLCanvasElement {
   let source: CanvasImageSource = img;
   let curW = origW;
   let curH = origH;
-
   while (curW > targetW * 2 || curH > targetH * 2) {
     const nextW = Math.max(targetW, Math.round(curW / 2));
     const nextH = Math.max(targetH, Math.round(curH / 2));
-    const stepCanvas = document.createElement('canvas');
-    stepCanvas.width = nextW;
-    stepCanvas.height = nextH;
-    const stepCtx = stepCanvas.getContext('2d', { willReadFrequently: true });
-    if (!stepCtx) {
-      break;
-    }
-    stepCtx.imageSmoothingEnabled = true;
-    stepCtx.imageSmoothingQuality = 'high';
-    stepCtx.drawImage(source, 0, 0, nextW, nextH);
-    source = stepCanvas;
+    const step = document.createElement('canvas');
+    step.width = nextW;
+    step.height = nextH;
+    const ctx = step.getContext('2d', { willReadFrequently: true });
+    if (!ctx) break;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(source, 0, 0, nextW, nextH);
+    source = step;
     curW = nextW;
     curH = nextH;
   }
@@ -270,485 +183,364 @@ function drawScaledToCanvas(
   canvas.width = targetW;
   canvas.height = targetH;
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
-  if (!ctx) {
-    throw new Error('Could not create analysis canvas context');
-  }
-  ctx.imageSmoothingEnabled = true;
+  if (!ctx) throw new Error('Could not create analysis canvas context');
   ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(source, 0, 0, targetW, targetH);
   return canvas;
 }
 
+function computeDistanceHistogram(data: Uint8ClampedArray, bg: Rgb): { histogram: number[]; range: number } {
+  const histogram = Array.from({ length: 256 }, () => 0);
+  let minVal = 255;
+  let maxVal = 0;
+  for (let i = 0; i + 3 < data.length; i += 4) {
+    const [r, g, b, a] = rgbAt(data, i);
+    if (a < 128) continue;
+    const inv = 255 - colorDistance(r, g, b, bg);
+    histogram[inv] = (histogram[inv] ?? 0) + 1;
+    minVal = Math.min(minVal, inv);
+    maxVal = Math.max(maxVal, inv);
+  }
+  return { histogram, range: Math.max(0, maxVal - minVal) };
+}
+
+function nearestCentroid(value: number, centroids: number[]): number {
+  let best = 0;
+  let bestDist = Math.abs(value - (centroids[0] ?? 0));
+  for (let j = 1; j < centroids.length; j++) {
+    const dist = Math.abs(value - (centroids[j] ?? 0));
+    if (dist < bestDist) {
+      bestDist = dist;
+      best = j;
+    }
+  }
+  return best;
+}
+
+function stepKMeans(sorted: number[], centroids: number[]): boolean {
+  const k = centroids.length;
+  const sums = Array.from({ length: k }, () => 0);
+  const counts = Array.from({ length: k }, () => 0);
+  for (const v of sorted) {
+    const idx = nearestCentroid(v, centroids);
+    sums[idx] = (sums[idx] ?? 0) + v;
+    counts[idx] = (counts[idx] ?? 0) + 1;
+  }
+  let moved = false;
+  for (let j = 0; j < k; j++) {
+    const count = counts[j] ?? 0;
+    if (count === 0) continue;
+    const next = (sums[j] ?? 0) / count;
+    if (Math.abs(next - (centroids[j] ?? 0)) > 0.001) moved = true;
+    centroids[j] = next;
+  }
+  return moved;
+}
+
 function computeKMeansCutoffs(values: number[], k: number, fallback: number[]): number[] {
-  if (values.length < k * 2) {
-    return fallback;
-  }
+  if (values.length < k * 2) return fallback;
+  const sorted = sortAsc(values);
+  if ((sorted[sorted.length - 1] ?? 0) - (sorted[0] ?? 0) < 0.08) return fallback;
 
-  const sorted = [...values].sort((a, b) => a - b);
-  if (sorted[sorted.length - 1] - sorted[0] < 0.08) {
-    return fallback;
-  }
-
-  const centroids: number[] = [];
-  for (let i = 0; i < k; i++) {
-    const idx = Math.min(sorted.length - 1, Math.floor(((i + 0.5) / k) * sorted.length));
-    centroids.push(sorted[idx]);
-  }
-
+  const centroids = Array.from({ length: k }, (_, i) => percentile(sorted, (i + 0.5) / k));
   for (let iter = 0; iter < 12; iter++) {
-    const sums = new Array<number>(k).fill(0);
-    const counts = new Array<number>(k).fill(0);
-
-    for (let i = 0; i < sorted.length; i++) {
-      const v = sorted[i];
-      let bestIdx = 0;
-      let bestDist = Math.abs(v - centroids[0]);
-      for (let j = 1; j < k; j++) {
-        const d = Math.abs(v - centroids[j]);
-        if (d < bestDist) {
-          bestDist = d;
-          bestIdx = j;
-        }
-      }
-      sums[bestIdx] += v;
-      counts[bestIdx]++;
-    }
-
-    let moved = false;
-    for (let j = 0; j < k; j++) {
-      if (counts[j] > 0) {
-        const nextVal = sums[j] / counts[j];
-        if (Math.abs(nextVal - centroids[j]) > 0.001) {
-          moved = true;
-        }
-        centroids[j] = nextVal;
-      }
-    }
-
-    if (!moved) {
-      break;
-    }
+    if (!stepKMeans(sorted, centroids)) break;
   }
 
-  centroids.sort((a, b) => a - b);
+  const ordered = sortAsc(centroids);
   const cutoffs: number[] = [];
   for (let i = 0; i < k - 1; i++) {
-    if (centroids[i + 1] - centroids[i] < 0.02) {
-      return fallback;
-    }
-    cutoffs.push((centroids[i] + centroids[i + 1]) * 0.5);
+    const a = ordered[i] ?? 0;
+    const b = ordered[i + 1] ?? 0;
+    if (b - a < 0.02) return fallback;
+    cutoffs.push((a + b) * 0.5);
   }
-
   return cutoffs;
 }
 
-export function processImageToMatrix(
-  img: HTMLImageElement,
-  options: ImageProcessingOptions
-): ProcessedImageResult {
-  const originalWidth = img.naturalWidth || img.width;
-  const originalHeight = img.naturalHeight || img.height;
-  const height = 7;
-
-  const { w: analysisW, h: analysisH } = computeAnalysisDimensions(originalWidth, originalHeight);
-  const analysisCanvas = drawScaledToCanvas(img, originalWidth, originalHeight, analysisW, analysisH);
-  const analysisCtx = analysisCanvas.getContext('2d', { willReadFrequently: true });
-  if (!analysisCtx) {
-    throw new Error('Could not create analysis canvas context');
+function sampleInteriorValues(data: Uint8ClampedArray, w: number, bounds: Bounds, useDist: boolean, bg: Rgb) {
+  const all: number[] = [];
+  const rim: number[] = [];
+  for (let y = bounds.minY; y <= bounds.maxY; y++) {
+    for (let x = bounds.minX; x <= bounds.maxX; x++) {
+      const [r, g, b, a] = rgbAt(data, (y * w + x) * 4);
+      if (a < 128) continue;
+      all.push(useDist ? 255 - colorDistance(r, g, b, bg) : luma(r, g, b));
+      const onRim = y <= bounds.minY + 1 || y >= bounds.maxY - 1 || x <= bounds.minX + 1 || x >= bounds.maxX - 1;
+      if (onRim) rim.push(luma(r, g, b));
+    }
   }
+  return { all, rim };
+}
 
-  const analysisImageData = analysisCtx.getImageData(0, 0, analysisW, analysisH);
-  const analysisData = analysisImageData.data;
+function detectAutoMode(values: number[], separability: number): 'bicolor' | 'grayscale' {
+  if (values.length <= 20) return 'bicolor';
+  const sorted = sortAsc(values);
+  const p05 = percentile(sorted, 0.05);
+  const p95 = percentile(sorted, 0.95);
+  const span = p95 - p05;
+  if (span < 40) return 'bicolor';
+  const midtones = sorted.filter((v) => v > p05 + span * 0.2 && v < p95 - span * 0.2).length;
+  return midtones / sorted.length >= 0.22 || (separability < 0.38 && span >= 55) ? 'grayscale' : 'bicolor';
+}
 
-  const hasTransparency = detectTransparency(analysisImageData);
-  const { perimeterIsDark, hasAlphaBackground, hasUniformBorder, bgRgb } = analyzeImagePolarity(
-    analysisData,
-    analysisW,
-    analysisH
-  );
+function sampleSingleCell(
+  data: Uint8ClampedArray,
+  analysisW: number,
+  rect: { x0: number; x1: number; y0: number; y1: number },
+  useDist: boolean,
+  bg: Rgb,
+  foregroundIsDark: boolean
+): CellSample {
+  let opaqueSum = 0;
+  let opaqueCount = 0;
+  let alphaSum = 0;
+  let pixels = 0;
 
-  const bounds = detectContentBounds(
-    analysisData,
-    analysisW,
-    analysisH,
-    hasAlphaBackground,
-    hasUniformBorder,
-    bgRgb
-  );
+  for (let y = rect.y0; y < rect.y1; y++) {
+    for (let x = rect.x0; x < rect.x1; x++) {
+      const [r, g, b, a] = rgbAt(data, (y * analysisW + x) * 4);
+      alphaSum += a;
+      pixels++;
+      if (a >= 128) {
+        opaqueSum += useDist ? 255 - colorDistance(r, g, b, bg) : luma(r, g, b);
+        opaqueCount++;
+      }
+    }
+  }
+  const avgAlpha = pixels > 0 ? alphaSum / pixels : 0;
+  const fallbackLum = foregroundIsDark ? 255 : 0;
+  return {
+    lum: opaqueCount > 0 ? Math.round(opaqueSum / opaqueCount) : fallbackLum,
+    avgAlpha,
+    effAlpha: Math.round(avgAlpha)
+  };
+}
+
+function axisRange(index: number, total: number, start: number, span: number, limit: number): readonly [number, number] {
+  const lo = start + Math.floor((index * span) / total);
+  const hi = index === total - 1 ? limit : Math.min(limit, Math.max(lo + 1, start + Math.floor(((index + 1) * span) / total)));
+  return [lo, hi];
+}
+
+function sampleGridCells(
+  data: Uint8ClampedArray,
+  analysisW: number,
+  bounds: Bounds,
+  width: number,
+  useDist: boolean,
+  bg: Rgb,
+  foregroundIsDark: boolean
+): CellSample[][] {
   const cropW = bounds.maxX - bounds.minX + 1;
   const cropH = bounds.maxY - bounds.minY + 1;
 
-  const trimmedNaturalW = (cropW / Math.max(1, analysisW)) * originalWidth;
-  const trimmedNaturalH = (cropH / Math.max(1, analysisH)) * originalHeight;
+  return Array.from({ length: 7 }, (_r, row) => {
+    const [y0, y1] = axisRange(row, 7, bounds.minY, cropH, bounds.maxY + 1);
+    return Array.from({ length: width }, (_c, col) => {
+      const [x0, x1] = axisRange(col, width, bounds.minX, cropW, bounds.maxX + 1);
+      return sampleSingleCell(data, analysisW, { x0, x1, y0, y1 }, useDist, bg, foregroundIsDark);
+    });
+  });
+}
 
-  let width: number = options.customWidth || 0;
-  if (!width) {
-    const ratio = trimmedNaturalW / Math.max(1, trimmedNaturalH);
-    width = Math.round(height * ratio);
-    width = Math.max(1, Math.min(53, width));
-  }
-
-  const lumHistogram = computeLuminanceHistogram(analysisData);
-  const lumOtsu = calculateOtsu(lumHistogram);
-
-  let lumMin = 255;
-  let lumMax = 0;
-  for (let i = 0; i < 256; i++) {
-    if (lumHistogram[i] > 0) {
-      if (i < lumMin) lumMin = i;
-      if (i > lumMax) lumMax = i;
+function collectBicolorDensity(cells: CellSample[], threshold: number, useAlphaMask: boolean, invert: boolean) {
+  const values: number[] = [];
+  let active = 0;
+  for (const cell of cells) {
+    if (useAlphaMask) {
+      values.push(cell.effAlpha);
+      if ((cell.effAlpha >= 255 - threshold) !== invert) active++;
+    } else if (cell.effAlpha < 128) {
+      if (invert) active++;
+    } else {
+      values.push(cell.lum);
+      if ((cell.lum < threshold) !== invert) active++;
     }
   }
-  const lumRange = Math.max(0, lumMax - lumMin);
+  return { values, density: cells.length > 0 ? active / cells.length : 0 };
+}
 
-  const interiorOpaqueLums: number[] = [];
-  const interiorRimLums: number[] = [];
-  for (let y = bounds.minY; y <= bounds.maxY; y++) {
-    for (let x = bounds.minX; x <= bounds.maxX; x++) {
-      const idx = (y * analysisW + x) * 4;
-      if (analysisData[idx + 3] >= 128) {
-        const l = Math.round(0.299 * analysisData[idx] + 0.587 * analysisData[idx + 1] + 0.114 * analysisData[idx + 2]);
-        interiorOpaqueLums.push(l);
-        if (
-          y <= bounds.minY + 1 ||
-          y >= bounds.maxY - 1 ||
-          x <= bounds.minX + 1 ||
-          x >= bounds.maxX - 1
-        ) {
-          interiorRimLums.push(l);
-        }
+function rebalanceBicolorThreshold(cells: CellSample[][], threshold: number, useAlphaMask: boolean, invert: boolean): number {
+  const { values, density } = collectBicolorDensity(cells.flat(), threshold, useAlphaMask, invert);
+  if (values.length === 0 || (density >= 0.05 && density <= 0.9)) return threshold;
+  const sorted = sortAsc(values);
+  const spread = (sorted.at(-1) ?? 0) - (sorted[0] ?? 0);
+  if (spread <= 4) return threshold;
+
+  const targetRatio = density < 0.05 ? 0.15 : 0.78;
+  const pickFromStart = useAlphaMask === invert;
+  const targetVal = percentile(sorted, pickFromStart ? targetRatio : 1 - targetRatio);
+  const delta = invert ? -1 : 1;
+  if (!useAlphaMask) return clamp(targetVal + delta, 15, 240);
+  return targetVal > 0 ? clamp(255 - targetVal + delta, 15, 240) : threshold;
+}
+
+function quantizeLevel(value: number, cutoffs: number[], minLevel: 0 | 1): ContributionLevel {
+  for (let i = cutoffs.length - 1; i >= 0; i--) {
+    if (value >= (cutoffs[i] ?? 1)) return clampLevel(minLevel + i + 1);
+  }
+  return minLevel;
+}
+
+function quantizeCell(cell: CellSample, strategy: QuantizeStrategy): ContributionLevel {
+  if (strategy.kind === 'alpha-mask') {
+    return (cell.effAlpha >= 255 - strategy.threshold) !== strategy.invert ? 4 : 0;
+  }
+  if (strategy.kind === 'alpha-coverage') {
+    const raw = cell.avgAlpha / 255;
+    const cov = Math.pow(clamp(strategy.invert ? 1 - raw : raw, 0, 1), strategy.gamma);
+    return quantizeLevel(cov, [0.12, 0.3, 0.55, 0.8], 0);
+  }
+  if (cell.effAlpha < 128) return strategy.invert ? 4 : 0;
+  if (strategy.kind === 'bicolor') {
+    return (cell.lum < strategy.threshold) !== strategy.invert ? 4 : 0;
+  }
+  const t = (cell.lum - strategy.minLum) / strategy.span;
+  const adj = Math.pow(clamp(strategy.invert ? t : 1 - t, 0, 1), strategy.gamma);
+  return quantizeLevel(adj, strategy.cutoffs, strategy.transparent ? 1 : 0);
+}
+
+function resolveColorAnalysis(data: Uint8ClampedArray, polarity: Polarity) {
+  const lumHist = computeLuminanceHistogram(data);
+  const lumOtsu = calculateOtsu(lumHist);
+  const nonZero = lumHist.reduce<number[]>((acc, count, idx) => (count > 0 ? (acc.push(idx), acc) : acc), []);
+  const lumRange = nonZero.length > 0 ? (nonZero[nonZero.length - 1] ?? 0) - (nonZero[0] ?? 0) : 0;
+
+  if (!polarity.hasAlphaBackground && polarity.hasUniformBorder) {
+    const dist = computeDistanceHistogram(data, polarity.bgRgb);
+    if (dist.range > 35) {
+      const distOtsu = calculateOtsu(dist.histogram);
+      if (dist.range > lumRange * 1.25 || distOtsu.separability > lumOtsu.separability + 0.08) {
+        return { useColorDistance: true, otsu: distOtsu, lumOtsu, lumRange };
       }
     }
   }
+  return { useColorDistance: false, otsu: lumOtsu, lumOtsu, lumRange };
+}
 
-  let opaqueInteriorSpan = lumRange;
-  let interiorRimIsDark = perimeterIsDark;
-  if (interiorOpaqueLums.length > 10) {
-    const sortedInterior = [...interiorOpaqueLums].sort((a, b) => a - b);
-    const ip05 = sortedInterior[Math.floor(sortedInterior.length * 0.05)];
-    const ip95 = sortedInterior[Math.min(sortedInterior.length - 1, Math.floor(sortedInterior.length * 0.95))];
-    opaqueInteriorSpan = ip95 - ip05;
+function buildQuantizeStrategy(params: {
+  useAlphaMask: boolean;
+  useAlphaCoverage: boolean;
+  activeMode: 'bicolor' | 'grayscale';
+  threshold: number;
+  invert: boolean;
+  minLum: number;
+  span: number;
+  cells: CellSample[][];
+  hasTransparency: boolean;
+}): QuantizeStrategy {
+  const { useAlphaMask, useAlphaCoverage, activeMode, threshold, invert, minLum, span, cells, hasTransparency } = params;
+  if (useAlphaMask) return { kind: 'alpha-mask', threshold, invert };
+  if (useAlphaCoverage) {
+    const mid = clamp(1 - threshold / 255, 0.05, 0.95);
+    return { kind: 'alpha-coverage', gamma: Math.log(0.5) / Math.log(mid), invert };
   }
-  if (hasAlphaBackground && interiorRimLums.length > 0) {
-    interiorRimLums.sort((a, b) => a - b);
-    interiorRimIsDark = interiorRimLums[Math.floor(interiorRimLums.length / 2)] < 120;
-  }
+  if (activeMode === 'bicolor') return { kind: 'bicolor', threshold, invert };
 
-  const isSolidAlphaSilhouette = hasAlphaBackground && (opaqueInteriorSpan < 55 || lumOtsu.separability < 0.35);
+  const normMid = clamp((threshold - minLum) / span, 0.02, 0.98);
+  const gamma = Math.log(0.5) / Math.log(invert ? normMid : 1 - normMid);
+  const fallback = hasTransparency ? [0.25, 0.5, 0.75] : [0.15, 0.35, 0.55, 0.8];
+  const norms = cells
+    .flat()
+    .filter((c) => c.effAlpha >= 128)
+    .map((c) => {
+      const t = (c.lum - minLum) / span;
+      return invert ? t : 1 - t;
+    });
+  const cutoffs = computeKMeansCutoffs(norms, hasTransparency ? 4 : 5, fallback);
+  return { kind: 'grayscale', minLum, span, gamma, invert, cutoffs, transparent: hasTransparency };
+}
 
-  let useColorDistance = false;
-  let otsu = lumOtsu;
+function computeLumaSpan(cells: CellSample[][]): { minLum: number; span: number } {
+  const opaqueLums = cells.flat().filter((c) => c.effAlpha >= 128).map((c) => c.lum);
+  const minLum = opaqueLums.length > 0 ? Math.min(...opaqueLums) : 0;
+  const maxLum = opaqueLums.length > 0 ? Math.max(...opaqueLums) : 255;
+  return { minLum, span: Math.max(1, maxLum - minLum) };
+}
 
-  if (!hasAlphaBackground && hasUniformBorder) {
-    const distData = computeDistanceHistogram(analysisData, bgRgb);
-    const distRange = Math.max(0, distData.maxVal - distData.minVal);
-    if (distRange > 35) {
-      const distOtsu = calculateOtsu(distData.histogram);
-      if (distRange > lumRange * 1.25 || distOtsu.separability > lumOtsu.separability + 0.08) {
-        useColorDistance = true;
-        otsu = distOtsu;
-      }
-    }
-  }
+function resolveInvertAndMode(
+  interior: { all: number[]; rim: number[] },
+  polarity: Polarity,
+  useColorDistance: boolean,
+  lumRange: number,
+  lumSep: number,
+  otsuSep: number,
+  options: ImageProcessingOptions
+) {
+  const sorted = sortAsc(interior.all);
+  const interiorSpan = sorted.length > 10 ? percentile(sorted, 0.95) - percentile(sorted, 0.05) : lumRange;
+  const rimIsDark = polarity.hasAlphaBackground && interior.rim.length > 0
+    ? percentile(sortAsc(interior.rim), 0.5) < 120
+    : polarity.perimeterIsDark;
+  const isSolidAlpha = polarity.hasAlphaBackground && (interiorSpan < 55 || lumSep < 0.35);
+  const suggestedInvert = !isSolidAlpha && !useColorDistance && rimIsDark;
+  const invert = options.autoDetectInvert ? suggestedInvert : (options.invert ?? false);
+  const activeMode = options.mode === 'auto' ? detectAutoMode(interior.all, otsuSep) : options.mode;
+  return { isSolidAlpha, suggestedInvert, invert, activeMode };
+}
 
-  const suggestedInvert = isSolidAlphaSilhouette
-    ? false
-    : (!useColorDistance && (hasAlphaBackground ? interiorRimIsDark : perimeterIsDark));
-  const effectiveInvert = options.autoDetectInvert
-    ? suggestedInvert
-    : (options.invert ?? false);
+function resolveFinalThreshold(params: {
+  optionsThreshold: number | undefined;
+  activeMode: 'bicolor' | 'grayscale';
+  useAlphaMask: boolean;
+  useAlphaCoverage: boolean;
+  otsuThreshold: number;
+  cells: CellSample[][];
+  invert: boolean;
+}): number {
+  const { optionsThreshold, activeMode, useAlphaMask, useAlphaCoverage, otsuThreshold, cells, invert } = params;
+  if (optionsThreshold !== undefined) return optionsThreshold;
+  if (useAlphaCoverage) return 128;
+  const base = useAlphaMask ? 128 : otsuThreshold;
+  return activeMode === 'bicolor' ? rebalanceBicolorThreshold(cells, base, useAlphaMask, invert) : base;
+}
 
-  let activeMode: 'bicolor' | 'grayscale';
-  if (options.mode === 'auto') {
-    const opaqueLums: number[] = [];
-    for (let y = bounds.minY; y <= bounds.maxY; y++) {
-      for (let x = bounds.minX; x <= bounds.maxX; x++) {
-        const idx = (y * analysisW + x) * 4;
-        if (analysisData[idx + 3] >= 128) {
-          const val = useColorDistance
-            ? 255 - perceptualColorDistance(analysisData[idx], analysisData[idx + 1], analysisData[idx + 2], bgRgb[0], bgRgb[1], bgRgb[2])
-            : Math.round(0.299 * analysisData[idx] + 0.587 * analysisData[idx + 1] + 0.114 * analysisData[idx + 2]);
-          opaqueLums.push(val);
-        }
-      }
-    }
+export function processImageToMatrix(img: HTMLImageElement, options: ImageProcessingOptions): ProcessedImageResult {
+  const origW = img.naturalWidth || img.width;
+  const origH = img.naturalHeight || img.height;
+  const canvas = drawScaled(img, origW, origH);
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  if (!ctx) throw new Error('Could not create analysis canvas context');
 
-    let isMultishade = false;
-    if (opaqueLums.length > 20) {
-      opaqueLums.sort((a, b) => a - b);
-      const p05 = opaqueLums[Math.floor(opaqueLums.length * 0.05)];
-      const p95 = opaqueLums[Math.min(opaqueLums.length - 1, Math.floor(opaqueLums.length * 0.95))];
-      const span = p95 - p05;
+  const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+  const data = imageData.data;
+  const hasTransparency = detectTransparency(imageData);
+  const polarity = analyzePolarity(data, canvas.width, canvas.height);
+  const bounds = detectBounds(data, canvas.width, canvas.height, polarity);
 
-      if (span >= 40) {
-        const lowBand = p05 + span * 0.20;
-        const highBand = p95 - span * 0.20;
-        let midtoneCount = 0;
-        for (let i = 0; i < opaqueLums.length; i++) {
-          if (opaqueLums[i] > lowBand && opaqueLums[i] < highBand) {
-            midtoneCount++;
-          }
-        }
-        const midtoneRatio = midtoneCount / opaqueLums.length;
-        if (midtoneRatio >= 0.22 || (otsu.separability < 0.38 && span >= 55)) {
-          isMultishade = true;
-        }
-      }
-    }
+  const trimW = ((bounds.maxX - bounds.minX + 1) / Math.max(1, canvas.width)) * origW;
+  const trimH = ((bounds.maxY - bounds.minY + 1) / Math.max(1, canvas.height)) * origH;
+  const width = options.customWidth || clamp(Math.round(7 * (trimW / Math.max(1, trimH))), 1, 53);
 
-    activeMode = isMultishade ? 'grayscale' : 'bicolor';
-  } else {
-    activeMode = options.mode;
-  }
-
-  const cellLuminances: number[][] = Array.from({ length: 7 }, () => new Array<number>(width).fill(0));
-  const cellAlphas: number[][] = Array.from({ length: 7 }, () => new Array<number>(width).fill(0));
-  const cellEffectiveAlphas: number[][] = Array.from({ length: 7 }, () => new Array<number>(width).fill(0));
-
-  const foregroundIsDark = !effectiveInvert;
-
-  for (let row = 0; row < 7; row++) {
-    const relY0 = Math.floor((row * cropH) / 7);
-    const relY1 = row === 6
-      ? cropH
-      : Math.max(relY0 + 1, Math.floor(((row + 1) * cropH) / 7));
-    const y0 = bounds.minY + relY0;
-    const y1 = Math.min(bounds.maxY + 1, bounds.minY + relY1);
-
-    for (let col = 0; col < width; col++) {
-      const relX0 = Math.floor((col * cropW) / width);
-      const relX1 = col === width - 1
-        ? cropW
-        : Math.max(relX0 + 1, Math.floor(((col + 1) * cropW) / width));
-      const x0 = bounds.minX + relX0;
-      const x1 = Math.min(bounds.maxX + 1, bounds.minX + relX1);
-
-      let opaqueSum = 0;
-      let alphaSum = 0;
-      let pixelCount = 0;
-      const sampleLums: number[] = [];
-
-      for (let y = y0; y < y1; y++) {
-        for (let x = x0; x < x1; x++) {
-          const idx = (y * analysisW + x) * 4;
-          const a = analysisData[idx + 3];
-          alphaSum += a;
-          pixelCount++;
-
-          if (a >= 128) {
-            const l = useColorDistance
-              ? 255 - perceptualColorDistance(analysisData[idx], analysisData[idx + 1], analysisData[idx + 2], bgRgb[0], bgRgb[1], bgRgb[2])
-              : Math.round(
-                  0.299 * analysisData[idx] +
-                  0.587 * analysisData[idx + 1] +
-                  0.114 * analysisData[idx + 2]
-                );
-            sampleLums.push(l);
-            opaqueSum += l;
-          }
-        }
-      }
-
-      const avgAlpha = pixelCount > 0 ? alphaSum / pixelCount : 0;
-      cellAlphas[row][col] = avgAlpha;
-      cellEffectiveAlphas[row][col] = Math.round(avgAlpha);
-
-      if (sampleLums.length === 0) {
-        cellLuminances[row][col] = foregroundIsDark ? 255 : 0;
-      } else {
-        cellLuminances[row][col] = Math.round(opaqueSum / sampleLums.length);
-      }
-    }
-  }
-
-  const useAlphaMask = isSolidAlphaSilhouette && activeMode === 'bicolor';
-  let activeThreshold = options.threshold !== undefined
-    ? options.threshold
-    : (useAlphaMask ? 128 : otsu.threshold);
-
-  if (options.threshold === undefined && activeMode === 'bicolor') {
-    let activeCount = 0;
-    const totalCells = 7 * width;
-    const sampleValues: number[] = [];
-
-    for (let r = 0; r < 7; r++) {
-      for (let c = 0; c < width; c++) {
-        if (useAlphaMask) {
-          const alphaVal = cellEffectiveAlphas[r][c];
-          sampleValues.push(alphaVal);
-          const isOpaque = alphaVal >= (255 - activeThreshold);
-          if (effectiveInvert ? !isOpaque : isOpaque) {
-            activeCount++;
-          }
-          continue;
-        }
-        if (cellEffectiveAlphas[r][c] < 128) {
-          if (effectiveInvert) {
-            activeCount++;
-          }
-          continue;
-        }
-        const lum = cellLuminances[r][c];
-        sampleValues.push(lum);
-        const isDark = lum < activeThreshold;
-        if (effectiveInvert ? !isDark : isDark) {
-          activeCount++;
-        }
-      }
-    }
-
-    const density = totalCells > 0 ? activeCount / totalCells : 0;
-    if (sampleValues.length > 0 && (density < 0.05 || density > 0.90)) {
-      sampleValues.sort((a, b) => a - b);
-      const minVal = sampleValues[0];
-      const maxVal = sampleValues[sampleValues.length - 1];
-
-      if (maxVal - minVal > 4) {
-        const targetRatio = density < 0.05 ? 0.15 : 0.78;
-        if (useAlphaMask) {
-          const idx = effectiveInvert
-            ? Math.min(sampleValues.length - 1, Math.floor(sampleValues.length * targetRatio))
-            : Math.max(0, Math.floor(sampleValues.length * (1 - targetRatio)));
-          const targetAlpha = sampleValues[idx];
-          if (targetAlpha > 0) {
-            activeThreshold = Math.max(15, Math.min(240, 255 - targetAlpha + (effectiveInvert ? -1 : 1)));
-          }
-        } else {
-          const idx = foregroundIsDark
-            ? Math.min(sampleValues.length - 1, Math.floor(sampleValues.length * targetRatio))
-            : Math.max(0, Math.floor(sampleValues.length * (1 - targetRatio)));
-          const targetLum = sampleValues[idx];
-          activeThreshold = Math.max(15, Math.min(240, targetLum + (foregroundIsDark ? 1 : -1)));
-        }
-      }
-    }
-  }
-
-  let minLum = 255;
-  let maxLum = 0;
-  for (let r = 0; r < 7; r++) {
-    for (let c = 0; c < width; c++) {
-      if (cellEffectiveAlphas[r][c] >= 128) {
-        const l = cellLuminances[r][c];
-        if (l < minLum) minLum = l;
-        if (l > maxLum) maxLum = l;
-      }
-    }
-  }
-
-  const lumSpan = Math.max(1, maxLum - minLum);
-  const useAlphaCoverageShading = isSolidAlphaSilhouette && activeMode === 'grayscale' && lumSpan < 24;
-  if (useAlphaCoverageShading && options.threshold === undefined) {
-    activeThreshold = 128;
-  }
-  const normalizedMid = Math.max(0.02, Math.min(0.98, (activeThreshold - minLum) / lumSpan));
-  const targetMid = effectiveInvert ? normalizedMid : (1 - normalizedMid);
-  const gamma = Math.log(0.5) / Math.log(targetMid);
-
-  const coverageMid = Math.max(0.05, Math.min(0.95, 1 - (activeThreshold / 255)));
-  const coverageGamma = Math.log(0.5) / Math.log(coverageMid);
-
-  let levelCutoffs: number[] = hasTransparency ? [0.25, 0.50, 0.75] : [0.15, 0.35, 0.55, 0.80];
-  if (activeMode === 'grayscale' && !useAlphaCoverageShading) {
-    const normValues: number[] = [];
-    for (let r = 0; r < 7; r++) {
-      for (let c = 0; c < width; c++) {
-        if (cellEffectiveAlphas[r][c] >= 128) {
-          const t = (cellLuminances[r][c] - minLum) / lumSpan;
-          normValues.push(effectiveInvert ? t : (1 - t));
-        }
-      }
-    }
-    levelCutoffs = computeKMeansCutoffs(
-      normValues,
-      hasTransparency ? 4 : 5,
-      levelCutoffs
-    );
-  }
-
-  const matrix: ContributionLevel[][] = Array.from({ length: 7 }, () =>
-    new Array<ContributionLevel>(width).fill(0)
+  const { useColorDistance, otsu, lumOtsu, lumRange } = resolveColorAnalysis(data, polarity);
+  const interior = sampleInteriorValues(data, canvas.width, bounds, useColorDistance, polarity.bgRgb);
+  const { isSolidAlpha, suggestedInvert, invert, activeMode } = resolveInvertAndMode(
+    interior, polarity, useColorDistance, lumRange, lumOtsu.separability, otsu.separability, options
   );
 
-  for (let row = 0; row < 7; row++) {
-    for (let col = 0; col < width; col++) {
-      if (useAlphaMask) {
-        const isOpaque = cellEffectiveAlphas[row][col] >= (255 - activeThreshold);
-        const active = effectiveInvert ? !isOpaque : isOpaque;
-        matrix[row][col] = active ? 4 : 0;
-        continue;
-      }
+  const cells = sampleGridCells(data, canvas.width, bounds, width, useColorDistance, polarity.bgRgb, !invert);
+  const useAlphaMask = isSolidAlpha && activeMode === 'bicolor';
+  const { minLum, span } = computeLumaSpan(cells);
+  const useAlphaCoverage = isSolidAlpha && activeMode === 'grayscale' && span < 24;
+  const threshold = resolveFinalThreshold({
+    optionsThreshold: options.threshold,
+    activeMode,
+    useAlphaMask,
+    useAlphaCoverage,
+    otsuThreshold: otsu.threshold,
+    cells,
+    invert
+  });
 
-      if (useAlphaCoverageShading) {
-        const rawCoverage = cellAlphas[row][col] / 255;
-        const cov = effectiveInvert ? (1 - rawCoverage) : rawCoverage;
-        const adjustedCov = Math.pow(Math.max(0, Math.min(1, cov)), coverageGamma);
-        let level: ContributionLevel = 0;
-        if (adjustedCov >= 0.80) {
-          level = 4;
-        } else if (adjustedCov >= 0.55) {
-          level = 3;
-        } else if (adjustedCov >= 0.30) {
-          level = 2;
-        } else if (adjustedCov >= 0.12) {
-          level = 1;
-        } else {
-          level = 0;
-        }
-        matrix[row][col] = level;
-        continue;
-      }
-
-      if (cellEffectiveAlphas[row][col] < 128) {
-        matrix[row][col] = effectiveInvert ? 4 : 0;
-        continue;
-      }
-
-      const lum = cellLuminances[row][col];
-
-      if (activeMode === 'bicolor') {
-        const isDark = lum < activeThreshold;
-        const active = effectiveInvert ? !isDark : isDark;
-        matrix[row][col] = active ? 4 : 0;
-      } else {
-        const t = (lum - minLum) / lumSpan;
-        const norm = effectiveInvert ? t : (1 - t);
-        const adjustedNorm = Math.pow(Math.max(0, Math.min(1, norm)), gamma);
-
-        let level: ContributionLevel = 0;
-        if (hasTransparency) {
-          if (adjustedNorm >= levelCutoffs[2]) {
-            level = 4;
-          } else if (adjustedNorm >= levelCutoffs[1]) {
-            level = 3;
-          } else if (adjustedNorm >= levelCutoffs[0]) {
-            level = 2;
-          } else {
-            level = 1;
-          }
-        } else {
-          if (adjustedNorm >= levelCutoffs[3]) {
-            level = 4;
-          } else if (adjustedNorm >= levelCutoffs[2]) {
-            level = 3;
-          } else if (adjustedNorm >= levelCutoffs[1]) {
-            level = 2;
-          } else if (adjustedNorm >= levelCutoffs[0]) {
-            level = 1;
-          } else {
-            level = 0;
-          }
-        }
-
-        matrix[row][col] = level;
-      }
-    }
-  }
+  const strategy = buildQuantizeStrategy({
+    useAlphaMask, useAlphaCoverage, activeMode, threshold, invert, minLum, span, cells, hasTransparency
+  });
 
   return {
-    matrix,
+    matrix: cells.map((row) => row.map((cell) => quantizeCell(cell, strategy))),
     detectedMode: activeMode,
-    calculatedThreshold: activeThreshold,
+    calculatedThreshold: threshold,
     hasTransparency,
     width,
     height: 7,
