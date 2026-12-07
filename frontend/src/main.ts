@@ -1,8 +1,15 @@
 import './styles/main.css';
 import { inject } from '@vercel/analytics';
-import { ArtworkSource, ContributionLevel, Matrix, ProcessingMode, SourceTab, YearArtwork } from './types';
+import type { ArtworkSource, ContributionLevel, Matrix, ProcessingMode, SourceTab, YearArtwork } from './types';
 import { parseArtMatrix, serializeArtMatrix } from './modules/art-io';
-import { clearAuth, fetchUserProfile, getStoredToken, getStoredUser, handlePkceCallback, initiatePkceLogin } from './modules/auth-pkce';
+import {
+  clearAuth,
+  fetchUserProfile,
+  getStoredToken,
+  getStoredUser,
+  handlePkceCallback,
+  initiatePkceLogin
+} from './modules/auth-pkce';
 import { DEPLOY_COMMIT_HARD_LIMIT, estimateDeployCommits } from './modules/deploy-controller';
 import { loadImageFromFile, processImageToMatrix } from './modules/image-processor';
 import { MatrixStore } from './modules/matrix-state';
@@ -18,7 +25,7 @@ import {
 } from './modules/matrix-utils';
 import { renderTextToMatrix } from './modules/pixel-text';
 import { renderContributionPreview } from './modules/preview-renderer';
-import { PRESET_CATEGORIES, PresetCategory, STARTER_PRESETS, StarterPreset } from './modules/starter-presets';
+import { PRESET_CATEGORIES, type PresetCategory, STARTER_PRESETS, type StarterPreset } from './modules/starter-presets';
 import { createStudioAuthController } from './modules/studio-auth';
 import { el, getStudioDom } from './modules/studio-dom';
 import {
@@ -34,18 +41,22 @@ import {
 } from './modules/studio-state';
 import { showToast } from './modules/toast';
 import { createBrushPalette, createSegmentedControl, createSlider, createToggleSwitch } from './modules/ui-components';
+import { DEFAULT_ART_REPO_NAME, isRecord } from './modules/validation';
 
 inject();
 
-const PLUS_ICON_SVG = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14"></path><path d="M5 12h14"></path></svg>';
-const CLOSE_ICON_SVG = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"></path><path d="m6 6 12 12"></path></svg>';
+const PLUS_ICON_SVG =
+  '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14"></path><path d="M5 12h14"></path></svg>';
+const CLOSE_ICON_SVG =
+  '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"></path><path d="m6 6 12 12"></path></svg>';
 
 const dom = getStudioDom();
-const initialParams = new URLSearchParams(window.location.search);
-const hasStoredSession = Boolean((getStoredToken() && getStoredUser()) || initialParams.has('code'));
+const hasStoredSession = Boolean(
+  (getStoredToken() && getStoredUser()) || new URLSearchParams(window.location.search).has('code')
+);
 const state = createInitialState({
   clientId: import.meta.env.VITE_GITHUB_APP_CLIENT_ID || 'Iv23liETnS8etdqB3qHt',
-  appSlug: import.meta.env.VITE_GITHUB_APP_SLUG || 'gitstamp-art',
+  appSlug: import.meta.env.VITE_GITHUB_APP_SLUG || DEFAULT_ART_REPO_NAME,
   currentYear: new Date().getFullYear(),
   hasStoredSession
 });
@@ -72,7 +83,7 @@ const sourceTabs = createSegmentedControl<SourceTab>({
   variant: 'tabs',
   options: [
     { label: 'Text', value: 'text' },
-    { label: `Presets (${STARTER_PRESETS.length})`, value: 'presets' },
+    { label: `Presets (${String(STARTER_PRESETS.length)})`, value: 'presets' },
     { label: 'Image', value: 'image' }
   ],
   initialValue: state.sourceTab,
@@ -97,10 +108,11 @@ const modeControl = createSegmentedControl<ProcessingMode>({
     { label: '5-Level', value: 'grayscale' }
   ],
   initialValue: 'auto',
-  onChange: (mode) => updateImageOption((src) => {
-    src.mode = mode;
-    if (mode === 'auto') src.manualThreshold = false;
-  })
+  onChange: (mode) =>
+    updateImageOption((src) => {
+      src.mode = mode;
+      if (mode === 'auto') src.manualThreshold = false;
+    })
 });
 
 const thresholdSlider = createSlider({
@@ -109,21 +121,25 @@ const thresholdSlider = createSlider({
   max: 255,
   initialValue: 128,
   label: 'Threshold',
-  onChange: (val) => updateImageOption((src) => {
-    src.threshold = val;
-    src.manualThreshold = true;
-    if (src.mode === 'auto') {
-      src.mode = 'bicolor';
-      modeControl.setValue('bicolor');
-    }
-  }, true)
+  onChange: (val) =>
+    updateImageOption((src) => {
+      src.threshold = val;
+      src.manualThreshold = true;
+      if (src.mode === 'auto') {
+        src.mode = 'bicolor';
+        modeControl.setValue('bicolor');
+      }
+    }, true)
 });
 
 const invertToggle = createToggleSwitch({
   container: dom.invertContainer,
   label: 'Invert Colors',
   initialChecked: false,
-  onChange: (checked) => updateImageOption((src) => { src.invert = checked; })
+  onChange: (checked) =>
+    updateImageOption((src) => {
+      src.invert = checked;
+    })
 });
 
 createSegmentedControl<'profile' | 'editor'>({
@@ -153,6 +169,12 @@ function openDeployDrawer(): void {
   dom.shortcutsModalBackdrop.hidden = true;
   dom.deployDrawerBackdrop.hidden = false;
   dom.btnCloseDeployDrawer.focus();
+}
+
+function openShortcutsModal(): void {
+  dom.deployDrawerBackdrop.hidden = true;
+  dom.shortcutsModalBackdrop.hidden = false;
+  dom.btnCloseShortcuts.focus();
 }
 
 function closeCopyYearPopover(): void {
@@ -193,8 +215,7 @@ function syncControlsToActive(): void {
 function renderPreview(): void {
   const yr = activePreviewYear(state);
   const cached = state.contributionsCache.get(yr);
-  const editorMatrix = matrixStore.getMatrix();
-  const scene = buildPreviewScene(state, editorMatrix);
+  const scene = buildPreviewScene(state, matrixStore.getMatrix());
 
   renderContributionPreview({
     elements: {
@@ -221,7 +242,7 @@ function renderPreview(): void {
   } else {
     const statMat = scene.kind === 'profile-empty' ? [] : scene.matrix;
     const count = countActiveCells(statMat);
-    dom.activeCellsStat.textContent = `${count} active ${count === 1 ? 'cell' : 'cells'} · ${weightedCommits(statMat).toLocaleString()} contributions`;
+    dom.activeCellsStat.textContent = `${String(count)} active ${count === 1 ? 'cell' : 'cells'} · ${weightedCommits(statMat).toLocaleString()} contributions`;
   }
   dom.btnUndoGrid.disabled = !matrixStore.canUndo();
   dom.btnRedoGrid.disabled = !matrixStore.canRedo();
@@ -234,8 +255,8 @@ function formatYearCardRight(yr: number, owner: YearArtwork | undefined): HTMLEl
   const del = el('button', {
     className: 'btn-artwork-action danger',
     html: CLOSE_ICON_SVG,
-    title: `Remove ${yr} design`,
-    attrs: { type: 'button', 'aria-label': `Remove ${yr} design (${owner.name})` }
+    title: `Remove ${String(yr)} design`,
+    attrs: { type: 'button', 'aria-label': `Remove ${String(yr)} design (${owner.name})` }
   });
   del.addEventListener('click', (e) => {
     e.stopPropagation();
@@ -260,9 +281,23 @@ function formatYearCardBody(owner: YearArtwork | undefined, isTarget: boolean): 
     preview,
     el('div', { className: 'year-slot-details' }, [
       el('div', { className: 'year-slot-name', text: owner.name }),
-      el('div', { className: 'year-slot-dims', text: `7 × ${matrixWidth(owner.matrix)}` })
+      el('div', { className: 'year-slot-dims', text: `7 × ${String(matrixWidth(owner.matrix))}` })
     ])
   ]);
+}
+
+function bindImageDropTarget(node: HTMLElement, getYear: () => number): void {
+  node.addEventListener('dragover', (e) => {
+    e.preventDefault();
+    node.classList.add('dragover');
+  });
+  node.addEventListener('dragleave', () => node.classList.remove('dragover'));
+  node.addEventListener('drop', (e) => {
+    e.preventDefault();
+    node.classList.remove('dragover');
+    const file = e.dataTransfer?.files[0];
+    if (file) void handleFileUpload(file, getYear());
+  });
 }
 
 function buildYearSlotCard(yr: number, owner: YearArtwork | undefined, editing: YearArtwork | null): HTMLElement {
@@ -280,7 +315,7 @@ function buildYearSlotCard(yr: number, owner: YearArtwork | undefined, editing: 
     'div',
     {
       className: cls,
-      title: owner ? `${yr}: ${owner.name}` : `${yr}: empty (click to target or drop image)`,
+      title: owner ? `${String(yr)}: ${owner.name}` : `${String(yr)}: empty (click to target or drop image)`,
       attrs: { role: 'listitem', tabindex: '0', 'data-year': String(yr) }
     },
     [
@@ -296,17 +331,7 @@ function buildYearSlotCard(yr: number, owner: YearArtwork | undefined, editing: 
       void selectYearSlot(yr, true);
     }
   });
-  card.addEventListener('dragover', (e) => {
-    e.preventDefault();
-    card.classList.add('dragover');
-  });
-  card.addEventListener('dragleave', () => card.classList.remove('dragover'));
-  card.addEventListener('drop', (e) => {
-    e.preventDefault();
-    card.classList.remove('dragover');
-    const file = e.dataTransfer?.files[0];
-    if (file) void handleFileUpload(file, yr);
-  });
+  bindImageDropTarget(card, () => yr);
   return card;
 }
 
@@ -315,14 +340,14 @@ function renderYearSlots(): void {
   const stampedCount = state.availableYears.filter((yr) => state.artworks.has(yr)).length;
   const yrNow = activePreviewYear(state);
 
-  dom.artworksTrayCount.textContent = `${stampedCount} stamped`;
+  dom.artworksTrayCount.textContent = `${String(stampedCount)} stamped`;
   dom.artworksTrayCount.classList.toggle('is-empty', stampedCount === 0);
   if (editing) {
-    dom.yearsTrayHint.textContent = `Editing ${editing.year} · Click another year to stamp a different design`;
+    dom.yearsTrayHint.textContent = `Editing ${String(editing.year)} · Click another year to stamp a different design`;
   } else if (stampedCount === 0) {
-    dom.yearsTrayHint.textContent = `Target ${yrNow} · Type text, pick a preset, or drop an image above`;
+    dom.yearsTrayHint.textContent = `Target ${String(yrNow)} · Type text, pick a preset, or drop an image above`;
   } else {
-    dom.yearsTrayHint.textContent = `Target ${yrNow} · Click any year to edit, or create a design above`;
+    dom.yearsTrayHint.textContent = `Target ${String(yrNow)} · Click any year to edit, or create a design above`;
   }
 
   dom.btnDeselectArtwork.hidden = !editing;
@@ -330,46 +355,31 @@ function renderYearSlots(): void {
   dom.copyYearWrapper.hidden = !canCopy;
   if (!canCopy) closeCopyYearPopover();
 
-  dom.artworkItemsList.innerHTML = '';
-  for (const yr of state.availableYears) {
-    dom.artworkItemsList.appendChild(buildYearSlotCard(yr, state.artworks.get(yr), editing));
-  }
+  dom.artworkItemsList.replaceChildren(
+    ...state.availableYears.map((yr) => buildYearSlotCard(yr, state.artworks.get(yr), editing))
+  );
 }
 
 function renderYearSelector(): void {
   const current = activePreviewYear(state);
-  dom.yearSelectorContainer.innerHTML = '';
-  for (const yr of state.availableYears) {
-    const owner = state.artworks.get(yr);
-    const btn = el('button', {
-      className: `year-pill ${yr === current ? 'active' : ''} ${owner ? 'target-enabled' : ''}`.trim(),
-      text: String(yr),
-      title: owner ? `${yr}: ${owner.name}` : `${yr}: no artwork assigned`,
-      attrs: { type: 'button' }
-    });
-    btn.addEventListener('click', () => {
-      if (yr !== activePreviewYear(state)) void selectYearSlot(yr, false);
-    });
-    dom.yearSelectorContainer.appendChild(btn);
-  }
+  dom.yearSelectorContainer.replaceChildren(
+    ...state.availableYears.map((yr) => {
+      const owner = state.artworks.get(yr);
+      const btn = el('button', {
+        className: `year-pill ${yr === current ? 'active' : ''} ${owner ? 'target-enabled' : ''}`.trim(),
+        text: String(yr),
+        title: owner ? `${String(yr)}: ${owner.name}` : `${String(yr)}: no artwork assigned`,
+        attrs: { type: 'button' }
+      });
+      btn.addEventListener('click', () => {
+        if (yr !== activePreviewYear(state)) void selectYearSlot(yr, false);
+      });
+      return btn;
+    })
+  );
 }
 
-function renderDeployPlan(): void {
-  dom.deployPlanContainer.innerHTML = '';
-  const years = sortedStampedYears(state);
-  if (years.length === 0) {
-    dom.deployPlanContainer.appendChild(
-      el('div', {
-        className: 'deploy-plan-empty',
-        text: 'No artwork queued yet. Type text, pick a preset, upload an image, or select a year before deploying.'
-      })
-    );
-    dom.deployEstimateBanner.hidden = true;
-    dom.btnDeploy.disabled = true;
-    return;
-  }
-
-  dom.btnDeploy.disabled = false;
+function updateDeployEstimateBanner(years: number[]): void {
   const dayCountsByYear = new Map<number, number[]>();
   for (const yr of years) {
     const counts = state.contributionsCache.get(yr)?.dayCounts;
@@ -387,21 +397,40 @@ function renderDeployPlan(): void {
   dom.deployEstimateBanner.className = 'deploy-estimate-banner';
   if (est.exceedsHardLimit) {
     dom.deployEstimateBanner.classList.add('is-danger');
-    dom.deployEstimateBanner.textContent = `Estimated ~${est.totalCommits.toLocaleString()} commits across ${years.length} ${word}, exceeding the ${DEPLOY_COMMIT_HARD_LIMIT.toLocaleString()}-commit safety limit. Disable "Flatten background activity" or target fewer years.`;
+    dom.deployEstimateBanner.textContent = `Estimated ~${est.totalCommits.toLocaleString()} commits across ${String(years.length)} ${word}, exceeding the ${DEPLOY_COMMIT_HARD_LIMIT.toLocaleString()}-commit safety limit. Disable "Flatten background activity" or target fewer years.`;
   } else if (est.exceedsWarning) {
     dom.deployEstimateBanner.classList.add('is-warning');
-    dom.deployEstimateBanner.textContent = `High commit volume: ~${est.totalCommits.toLocaleString()} commits across ${years.length} ${word}. Consider disabling "Flatten background activity" or stamping a quieter past year.`;
+    dom.deployEstimateBanner.textContent = `High commit volume: ~${est.totalCommits.toLocaleString()} commits across ${String(years.length)} ${word}. Consider disabling "Flatten background activity" or stamping a quieter past year.`;
   } else {
-    dom.deployEstimateBanner.textContent = `Estimated render: ~${est.totalCommits.toLocaleString()} commits across ${years.length} ${word}.`;
+    dom.deployEstimateBanner.textContent = `Estimated render: ~${est.totalCommits.toLocaleString()} commits across ${String(years.length)} ${word}.`;
   }
+}
+
+function renderDeployPlan(): void {
+  dom.deployPlanContainer.replaceChildren();
+  const years = sortedStampedYears(state);
+  if (years.length === 0) {
+    dom.deployPlanContainer.appendChild(
+      el('div', {
+        className: 'deploy-plan-empty',
+        text: 'No artwork queued yet. Type text, pick a preset, upload an image, or select a year before deploying.'
+      })
+    );
+    dom.deployEstimateBanner.hidden = true;
+    dom.btnDeploy.disabled = true;
+    return;
+  }
+
+  dom.btnDeploy.disabled = false;
+  updateDeployEstimateBanner(years);
 
   for (const yr of years) {
     const owner = state.artworks.get(yr);
     if (!owner) continue;
-    const row = el('div', { className: 'deploy-plan-row', title: `Click to preview ${yr} (${owner.name})` }, [
-      el('span', { className: 'deploy-plan-year', text: yr === state.currentYear ? `${yr} (Rolling)` : String(yr) }),
+    const row = el('div', { className: 'deploy-plan-row', title: `Click to preview ${String(yr)} (${owner.name})` }, [
+      el('span', { className: 'deploy-plan-year', text: yr === state.currentYear ? `${String(yr)} (Rolling)` : String(yr) }),
       el('span', { className: 'deploy-plan-artwork', text: owner.name }),
-      el('span', { className: 'deploy-plan-dims', text: `7 × ${matrixWidth(owner.matrix)}` })
+      el('span', { className: 'deploy-plan-dims', text: `7 × ${String(matrixWidth(owner.matrix))}` })
     ]);
     row.addEventListener('click', () => {
       dom.deployDrawerBackdrop.hidden = true;
@@ -419,7 +448,13 @@ function renderAll(): void {
   renderPreview();
 }
 
-function stampYear(year: number, matrix: Matrix, name: string, source: ArtworkSource, mode: ProcessingMode = 'auto'): void {
+function stampYear(
+  year: number,
+  matrix: Matrix,
+  name: string,
+  source: ArtworkSource,
+  mode: ProcessingMode = 'auto'
+): void {
   const prev = state.artworks.get(year);
   if (prev && prev.source !== source) revokeArtworkThumb(prev);
   state.artworks.set(year, { year, name, matrix: cloneMatrix(matrix), mode, source });
@@ -480,18 +515,21 @@ function copyActiveToYear(targetYear: number): void {
   state.hasEdited = true;
   closeCopyYearPopover();
   renderAll();
-  showToast(`Copied ${src.name} to ${targetYear}`, 'success', 2600);
+  showToast(`Copied ${src.name} to ${String(targetYear)}`, 'success', 2600);
 }
 
 function renderCopyYearPopover(): void {
   const active = activeArtwork(state);
-  if (!active) return closeCopyYearPopover();
+  if (!active) {
+    closeCopyYearPopover();
+    return;
+  }
   const options = el('div', { className: 'copy-year-options' });
   for (const yr of state.availableYears) {
     if (yr === active.year) continue;
     const btn = el('button', {
       className: 'copy-year-option-btn',
-      text: state.artworks.has(yr) ? `${yr} · replace` : String(yr),
+      text: state.artworks.has(yr) ? `${String(yr)} · replace` : String(yr),
       attrs: { type: 'button' }
     });
     btn.addEventListener('click', (e) => {
@@ -500,8 +538,10 @@ function renderCopyYearPopover(): void {
     });
     options.appendChild(btn);
   }
-  dom.copyYearPopover.innerHTML = '';
-  dom.copyYearPopover.append(el('div', { className: 'copy-year-popover-label', text: `Copy "${active.name}" to:` }), options);
+  dom.copyYearPopover.replaceChildren(
+    el('div', { className: 'copy-year-popover-label', text: `Copy "${active.name}" to:` }),
+    options
+  );
 }
 
 function applyLivePixelText(): void {
@@ -535,29 +575,32 @@ function getFilteredPresets(): StarterPreset[] {
 }
 
 function renderPresetCategoryBar(): void {
-  dom.presetCategoryBar.innerHTML = '';
   const categories: Array<'All' | PresetCategory> = ['All', ...PRESET_CATEGORIES];
-  for (const cat of categories) {
-    const btn = el('button', {
-      className: `preset-cat-pill ${state.presetCategory === cat ? 'is-active' : ''}`.trim(),
-      text: cat,
-      attrs: { type: 'button', 'data-category': cat }
-    });
-    btn.addEventListener('click', () => {
-      if (state.presetCategory === cat) return;
-      state.presetCategory = cat;
-      renderPresetCategoryBar();
-      renderPresetGallery();
-    });
-    dom.presetCategoryBar.appendChild(btn);
-  }
+  dom.presetCategoryBar.replaceChildren(
+    ...categories.map((cat) => {
+      const btn = el('button', {
+        className: `preset-cat-pill ${state.presetCategory === cat ? 'is-active' : ''}`.trim(),
+        text: cat,
+        attrs: { type: 'button', 'data-category': cat }
+      });
+      btn.addEventListener('click', () => {
+        if (state.presetCategory === cat) return;
+        state.presetCategory = cat;
+        renderPresetCategoryBar();
+        renderPresetGallery();
+      });
+      return btn;
+    })
+  );
 }
 
 function renderPresetGallery(): void {
   const filtered = getFilteredPresets();
   dom.presetCountLabel.textContent =
-    filtered.length === STARTER_PRESETS.length ? `${STARTER_PRESETS.length} total` : `${filtered.length} / ${STARTER_PRESETS.length}`;
-  dom.presetGallery.innerHTML = '';
+    filtered.length === STARTER_PRESETS.length
+      ? `${String(STARTER_PRESETS.length)} total`
+      : `${String(filtered.length)} / ${String(STARTER_PRESETS.length)}`;
+  dom.presetGallery.replaceChildren();
   if (filtered.length === 0) {
     dom.presetGallery.appendChild(
       el('div', { className: 'preset-empty-state', text: 'No presets match that search. Try another keyword or switch to All.' })
@@ -580,7 +623,7 @@ function renderPresetGallery(): void {
         el('span', { className: 'preset-thumb-box', html: buildMiniSvg(preset.matrix), attrs: { 'aria-hidden': 'true' } }),
         el('span', { className: 'preset-chip-meta' }, [
           el('span', { className: 'preset-chip-label', text: preset.name }),
-          el('span', { className: 'preset-chip-dims', text: `7×${matrixWidth(preset.matrix)}` })
+          el('span', { className: 'preset-chip-dims', text: `7×${String(matrixWidth(preset.matrix))}` })
         ])
       ]
     );
@@ -597,17 +640,17 @@ function updateImageOption(
   const art = activeArtwork(state);
   if (!art || art.source.kind !== 'image') return;
   mutate(art.source);
-  reprocessImage(art, undefined, manualThreshold);
+  reprocessImage(art, manualThreshold);
 }
 
-function reprocessImage(art: YearArtwork, customWidth?: number, manualThreshold: boolean = false): void {
+function reprocessImage(art: YearArtwork, manualThreshold: boolean = false): void {
   if (art.source.kind !== 'image') return;
   const src = art.source;
   const res = processImageToMatrix(src.image, {
     mode: src.mode,
-    threshold: src.manualThreshold ? src.threshold : undefined,
     invert: src.invert,
-    customWidth: customWidth ?? matrixWidth(art.matrix)
+    customWidth: matrixWidth(art.matrix),
+    ...(src.manualThreshold ? { threshold: src.threshold } : {})
   });
   art.matrix = cloneMatrix(res.matrix);
   art.mode = res.detectedMode;
@@ -628,11 +671,11 @@ async function handleFileUpload(file: File, targetYear: number = activePreviewYe
       image: img,
       thumbUrl: URL.createObjectURL(file),
       filename: file.name,
-      dims: `${img.naturalWidth} × ${img.naturalHeight} px · ${Math.round(file.size / 1024)} KB`,
+      dims: `${String(img.naturalWidth)} × ${String(img.naturalHeight)} px · ${String(Math.round(file.size / 1024))} KB`,
       mode: res.detectedMode,
       threshold: res.calculatedThreshold,
       manualThreshold: false,
-      invert: res.suggestedInvert ?? false
+      invert: res.suggestedInvert
     };
     sourceTabs.setValue('image');
     switchSourceTab('image');
@@ -660,14 +703,7 @@ function handleEscapeKey(e: KeyboardEvent): void {
   }
 }
 
-function parseBrushKey(key: string): ContributionLevel | null {
-  if (key === '0') return 0;
-  if (key === '1') return 1;
-  if (key === '2') return 2;
-  if (key === '3') return 3;
-  if (key === '4') return 4;
-  return null;
-}
+const BRUSH_KEYS: Record<string, ContributionLevel> = { '0': 0, '1': 1, '2': 2, '3': 3, '4': 4 };
 
 const KEYBOARD_MATRIX_ACTIONS: Record<string, (store: MatrixStore) => void> = {
   arrowleft: (s) => s.nudge(-1, 0),
@@ -693,27 +729,13 @@ function isEditableTarget(target: EventTarget | null): boolean {
   return target instanceof HTMLElement && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable);
 }
 
-function handleKeyboardShortcut(e: KeyboardEvent): void {
-  if (e.key === 'Escape') return handleEscapeKey(e);
-  if (isEditableTarget(e.target)) return;
-
-  const key = e.key.toLowerCase();
-  if (e.ctrlKey || e.metaKey) return handleCtrlShortcut(e, key);
-  if (!dom.deployDrawerBackdrop.hidden || !dom.shortcutsModalBackdrop.hidden) return;
-
-  const brush = parseBrushKey(key);
-  if (brush !== null) {
-    matrixStore.setActiveBrush(brush);
-    brushPalette.setBrush(brush);
-    return;
-  }
-
-  const singleActions: Record<string, () => void> = {
-    '?': () => { dom.deployDrawerBackdrop.hidden = true; dom.shortcutsModalBackdrop.hidden = false; dom.btnCloseShortcuts.focus(); },
+function runSingleKeyAction(e: KeyboardEvent, key: string): void {
+  const directActions: Record<string, () => void> = {
+    '?': openShortcutsModal,
     l: () => dom.btnThemeToggle.click(),
     d: openDeployDrawer
   };
-  const direct = singleActions[e.key === '?' ? '?' : key];
+  const direct = directActions[e.key === '?' ? '?' : key];
   if (direct) {
     e.preventDefault();
     direct();
@@ -726,11 +748,34 @@ function handleKeyboardShortcut(e: KeyboardEvent): void {
   }
 }
 
+function handleKeyboardShortcut(e: KeyboardEvent): void {
+  if (e.key === 'Escape') {
+    handleEscapeKey(e);
+    return;
+  }
+  if (isEditableTarget(e.target)) return;
+
+  const key = e.key.toLowerCase();
+  if (e.ctrlKey || e.metaKey) {
+    handleCtrlShortcut(e, key);
+    return;
+  }
+  if (!dom.deployDrawerBackdrop.hidden || !dom.shortcutsModalBackdrop.hidden) return;
+
+  const brush = BRUSH_KEYS[key];
+  if (brush !== undefined) {
+    matrixStore.setActiveBrush(brush);
+    brushPalette.setBrush(brush);
+    return;
+  }
+  runSingleKeyAction(e, key);
+}
+
 function resolvePaintedName(existing: YearArtwork | undefined, yr: number): string {
   if (existing?.source.kind === 'image') return existing.name;
   const label = matrixStore.getLabel();
   if (label && label !== 'None selected') return label;
-  return existing?.name ?? `${yr} Art`;
+  return existing?.name ?? `${String(yr)} Art`;
 }
 
 function bindMatrixAndToolbarEvents(): void {
@@ -774,15 +819,20 @@ function bindMatrixAndToolbarEvents(): void {
     clearAction();
     dom.settingsDropdownMenu.style.display = 'none';
   });
-  dom.btnInvertGrid.addEventListener('click', () => runOnActive(() => matrixStore.invert()));
-  dom.btnUndoGrid.addEventListener('click', () => matrixStore.undo());
-  dom.btnRedoGrid.addEventListener('click', () => matrixStore.redo());
-  dom.btnNudgeLeft.addEventListener('click', () => runOnActive(() => matrixStore.nudge(-1, 0)));
-  dom.btnNudgeUp.addEventListener('click', () => runOnActive(() => matrixStore.nudge(0, -1)));
-  dom.btnNudgeDown.addEventListener('click', () => runOnActive(() => matrixStore.nudge(0, 1)));
-  dom.btnNudgeRight.addEventListener('click', () => runOnActive(() => matrixStore.nudge(1, 0)));
-  dom.btnFlipH.addEventListener('click', () => runOnActive(() => matrixStore.flipHorizontal()));
-  dom.btnFlipV.addEventListener('click', () => runOnActive(() => matrixStore.flipVertical()));
+
+  const toolbarOps: ReadonlyArray<readonly [HTMLButtonElement, () => void]> = [
+    [dom.btnInvertGrid, () => runOnActive(() => matrixStore.invert())],
+    [dom.btnUndoGrid, () => matrixStore.undo()],
+    [dom.btnRedoGrid, () => matrixStore.redo()],
+    [dom.btnNudgeLeft, () => runOnActive(() => matrixStore.nudge(-1, 0))],
+    [dom.btnNudgeUp, () => runOnActive(() => matrixStore.nudge(0, -1))],
+    [dom.btnNudgeDown, () => runOnActive(() => matrixStore.nudge(0, 1))],
+    [dom.btnNudgeRight, () => runOnActive(() => matrixStore.nudge(1, 0))],
+    [dom.btnFlipH, () => runOnActive(() => matrixStore.flipHorizontal())],
+    [dom.btnFlipV, () => runOnActive(() => matrixStore.flipVertical())]
+  ];
+  for (const [btn, action] of toolbarOps) btn.addEventListener('click', action);
+
   dom.btnThemeToggle.addEventListener('click', () => {
     state.theme = state.theme === 'dark' ? 'light' : 'dark';
     dom.graphPreviewContainer.setAttribute('data-graph-theme', state.theme);
@@ -805,14 +855,7 @@ function bindSourceAndFileEvents(): void {
     dom.fileInput.value = '';
     dom.fileInput.click();
   });
-  dom.imageDropzone.addEventListener('dragover', (e) => { e.preventDefault(); dom.imageDropzone.classList.add('dragover'); });
-  dom.imageDropzone.addEventListener('dragleave', () => dom.imageDropzone.classList.remove('dragover'));
-  dom.imageDropzone.addEventListener('drop', (e) => {
-    e.preventDefault();
-    dom.imageDropzone.classList.remove('dragover');
-    const file = e.dataTransfer?.files[0];
-    if (file) void handleFileUpload(file, activePreviewYear(state));
-  });
+  bindImageDropTarget(dom.imageDropzone, () => activePreviewYear(state));
   dom.fileInput.addEventListener('change', () => {
     const file = dom.fileInput.files?.[0];
     const yr = pendingUploadYear ?? activePreviewYear(state);
@@ -856,9 +899,14 @@ function bindSourceAndFileEvents(): void {
 function bindJsonIoEvents(): void {
   dom.btnExportJson.addEventListener('click', () => {
     const art = activeArtwork(state);
-    if (!art) return showToast('Create or select an artwork before exporting.', 'info');
+    if (!art) {
+      showToast('Create or select an artwork before exporting.', 'info');
+      return;
+    }
     const url = URL.createObjectURL(new Blob([serializeArtMatrix(art.matrix, art.name)], { type: 'application/json' }));
-    const link = el('a', { attrs: { href: url, download: `${art.name.toLowerCase().replace(/[^a-z0-9-_]+/g, '-') || 'gitstamp-art'}.json` } });
+    const link = el('a', {
+      attrs: { href: url, download: `${art.name.toLowerCase().replace(/[^a-z0-9-_]+/g, '-') || DEFAULT_ART_REPO_NAME}.json` }
+    });
     document.body.appendChild(link);
     link.click();
     link.remove();
@@ -884,14 +932,43 @@ function bindJsonIoEvents(): void {
   });
 }
 
+function bindModalBackdrop(backdrop: HTMLElement, closeBtn: HTMLButtonElement): void {
+  closeBtn.addEventListener('click', () => {
+    backdrop.hidden = true;
+  });
+  backdrop.addEventListener('click', (e) => {
+    if (e.target === backdrop) backdrop.hidden = true;
+  });
+}
+
+function bindNavigationScrollSpy(): void {
+  const navLinks = Array.from(document.querySelectorAll<HTMLAnchorElement>('.nav-link[data-nav-section]'));
+  if (!('IntersectionObserver' in window) || navLinks.length === 0) return;
+  const observer = new IntersectionObserver(
+    (entries) => {
+      for (const entry of entries) {
+        if (entry.isIntersecting) {
+          navLinks.forEach((link) => link.classList.toggle('is-active', link.dataset.navSection === entry.target.id));
+        }
+      }
+    },
+    { rootMargin: '-35% 0px -55% 0px' }
+  );
+  for (const link of navLinks) {
+    const target = link.dataset.navSection ? document.getElementById(link.dataset.navSection) : null;
+    if (target) observer.observe(target);
+  }
+}
+
 function bindNavigationAndChromeEvents(): void {
   for (const btn of [dom.btnOpenDeploy, dom.btnOpenDeployPill, dom.btnStepDeploy, dom.btnFooterDeploy]) {
     btn.addEventListener('click', openDeployDrawer);
   }
-  dom.btnCloseDeployDrawer.addEventListener('click', () => { dom.deployDrawerBackdrop.hidden = true; });
-  dom.deployDrawerBackdrop.addEventListener('click', (e) => {
-    if (e.target === dom.deployDrawerBackdrop) dom.deployDrawerBackdrop.hidden = true;
-  });
+  for (const btn of [dom.btnOpenShortcuts, dom.btnStatusShortcuts]) {
+    btn.addEventListener('click', openShortcutsModal);
+  }
+  bindModalBackdrop(dom.deployDrawerBackdrop, dom.btnCloseDeployDrawer);
+  bindModalBackdrop(dom.shortcutsModalBackdrop, dom.btnCloseShortcuts);
 
   dom.btnStepDesign.addEventListener('click', () => {
     sourceTabs.setValue('text');
@@ -917,22 +994,12 @@ function bindNavigationAndChromeEvents(): void {
       () => {
         dom.btnCopyAgentPrompt.textContent = 'Copied';
         showToast('Copied AI agent prompt to clipboard', 'success', 2400);
-        window.setTimeout(() => { dom.btnCopyAgentPrompt.textContent = 'Copy Prompt'; }, 1800);
+        window.setTimeout(() => {
+          dom.btnCopyAgentPrompt.textContent = 'Copy Prompt';
+        }, 1800);
       },
       () => showToast('Select and copy the prompt text directly.', 'info')
     );
-  });
-
-  for (const btn of [dom.btnOpenShortcuts, dom.btnStatusShortcuts]) {
-    btn.addEventListener('click', () => {
-      dom.deployDrawerBackdrop.hidden = true;
-      dom.shortcutsModalBackdrop.hidden = false;
-      dom.btnCloseShortcuts.focus();
-    });
-  }
-  dom.btnCloseShortcuts.addEventListener('click', () => { dom.shortcutsModalBackdrop.hidden = true; });
-  dom.shortcutsModalBackdrop.addEventListener('click', (e) => {
-    if (e.target === dom.shortcutsModalBackdrop) dom.shortcutsModalBackdrop.hidden = true;
   });
 
   dom.btnContributionSettings.addEventListener('click', (e) => {
@@ -951,35 +1018,21 @@ function bindNavigationAndChromeEvents(): void {
     }
   });
 
-  dom.settingHighlightBounds.addEventListener('change', () => { state.highlightBounds = dom.settingHighlightBounds.checked; renderPreview(); });
-  dom.settingProfileContributions.addEventListener('change', () => { state.showProfileContributions = dom.settingProfileContributions.checked; renderPreview(); });
-  dom.settingFlattenBackground.addEventListener('change', () => { state.flattenBackground = dom.settingFlattenBackground.checked; renderDeployPlan(); renderPreview(); });
+  dom.settingHighlightBounds.addEventListener('change', () => {
+    state.highlightBounds = dom.settingHighlightBounds.checked;
+    renderPreview();
+  });
+  dom.settingProfileContributions.addEventListener('change', () => {
+    state.showProfileContributions = dom.settingProfileContributions.checked;
+    renderPreview();
+  });
+  dom.settingFlattenBackground.addEventListener('change', () => {
+    state.flattenBackground = dom.settingFlattenBackground.checked;
+    renderDeployPlan();
+    renderPreview();
+  });
   document.addEventListener('keydown', handleKeyboardShortcut);
-
-  const navLinks = Array.from(document.querySelectorAll<HTMLAnchorElement>('.nav-link[data-nav-section]'));
-  if ('IntersectionObserver' in window && navLinks.length > 0) {
-    const observer = new IntersectionObserver(
-      (entries) => {
-        for (const entry of entries) {
-          if (entry.isIntersecting) {
-            navLinks.forEach((link) => link.classList.toggle('is-active', link.dataset.navSection === entry.target.id));
-          }
-        }
-      },
-      { rootMargin: '-35% 0px -55% 0px' }
-    );
-    for (const link of navLinks) {
-      const target = link.dataset.navSection ? document.getElementById(link.dataset.navSection) : null;
-      if (target) observer.observe(target);
-    }
-  }
-}
-
-function bindStudioEvents(): void {
-  bindMatrixAndToolbarEvents();
-  bindSourceAndFileEvents();
-  bindJsonIoEvents();
-  bindNavigationAndChromeEvents();
+  bindNavigationScrollSpy();
 }
 
 async function loadServerConfig(): Promise<void> {
@@ -987,9 +1040,9 @@ async function loadServerConfig(): Promise<void> {
     const res = await fetch('/api/config');
     if (!res.ok) return;
     const cfg: unknown = await res.json();
-    if (typeof cfg !== 'object' || cfg === null) return;
-    if ('clientId' in cfg && typeof cfg.clientId === 'string' && cfg.clientId) state.clientId = cfg.clientId;
-    if ('appSlug' in cfg && typeof cfg.appSlug === 'string' && cfg.appSlug) state.appSlug = cfg.appSlug;
+    if (!isRecord(cfg)) return;
+    if (typeof cfg.clientId === 'string' && cfg.clientId) state.clientId = cfg.clientId;
+    if (typeof cfg.appSlug === 'string' && cfg.appSlug) state.appSlug = cfg.appSlug;
   } catch {
     return;
   }
@@ -1006,7 +1059,10 @@ async function init(): Promise<void> {
   renderPresetGallery();
   auth.updateTargetRepoLink();
   renderAll();
-  bindStudioEvents();
+  bindMatrixAndToolbarEvents();
+  bindSourceAndFileEvents();
+  bindJsonIoEvents();
+  bindNavigationAndChromeEvents();
   auth.bindAuthEvents();
   await loadServerConfig();
 

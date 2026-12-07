@@ -1,4 +1,4 @@
-import { StepStatus } from '../types';
+import type { StepStatus } from '../types';
 import { clearAuth, initiatePkceLogin } from './auth-pkce';
 import { showConfirmDialog } from './confirm-dialog';
 import {
@@ -17,7 +17,7 @@ import {
   starRepo
 } from './github-api';
 import { errorMessage } from './matrix-utils';
-import { StudioDom } from './studio-dom';
+import { el, type StudioDom } from './studio-dom';
 import {
   activeArtwork,
   activePreviewYear,
@@ -26,9 +26,17 @@ import {
   revokeArtworkThumb,
   saveStudioDraft,
   sortedStampedYears,
-  StudioState
+  type StudioState
 } from './studio-state';
 import { showToast } from './toast';
+import {
+  DEFAULT_ART_REPO_NAME,
+  isSafeHttpsUrl,
+  sanitizeRepoName,
+  SOURCE_REPO_NAME,
+  SOURCE_REPO_OWNER,
+  SOURCE_REPO_URL
+} from './validation';
 
 export interface AuthHooks {
   onStateChanged: () => void;
@@ -43,7 +51,7 @@ interface AuthCtx {
 }
 
 const redirectUri = (): string => window.location.origin + window.location.pathname;
-const repoName = (dom: StudioDom): string => dom.repoNameInput.value.trim() || 'gitstamp-art';
+const repoName = (dom: StudioDom): string => dom.repoNameInput.value.trim() || DEFAULT_ART_REPO_NAME;
 
 function openExternalTab(url: string): void {
   const opened = window.open(url, '_blank', 'noopener,noreferrer');
@@ -88,7 +96,7 @@ function updateStarUi(ctx: AuthCtx): void {
 }
 
 function appActionUrl(state: StudioState): string {
-  return state.install.kind === 'installed' && state.install.htmlUrl
+  return state.install.kind === 'installed' && state.install.htmlUrl && isSafeHttpsUrl(state.install.htmlUrl)
     ? state.install.htmlUrl
     : getAppInstallUrl(state.appSlug);
 }
@@ -147,28 +155,31 @@ async function loadUserContributions(ctx: AuthCtx, year: number = activePreviewY
   }
   const data = await fetchUserContributions(state.auth.token, year === state.currentYear ? undefined : year);
   if (!data) return;
-  if (data.years && data.years.length > 0) {
+  if (data.years.length > 0) {
     state.availableYears = computeAvailableYears(state, data.years);
   }
   state.contributionsCache.set(year, data);
   hooks.onStateChanged();
 }
 
+function setRepoConnectionUi(dom: StudioDom, label: string, connected: boolean): void {
+  dom.repoStatusBadge.textContent = label;
+  dom.repoStatusBadge.classList.toggle('is-connected', connected);
+  dom.btnOpenDeployPill.classList.toggle('is-connected', connected);
+}
+
 async function checkExistingUserRepo(ctx: AuthCtx): Promise<void> {
   const { dom, state, hooks } = ctx;
   if (state.auth.kind !== 'signed-in') return;
-  const name = repoName(dom);
+  const cleanName = sanitizeRepoName(repoName(dom));
+  if (!cleanName.ok) return;
   try {
-    const existing = await fetchExistingArt(state.auth.token, state.auth.user.login, name);
+    const existing = await fetchExistingArt(state.auth.token, state.auth.user.login, cleanName.value);
     if (!existing) {
-      dom.repoStatusBadge.textContent = 'New Repo';
-      dom.repoStatusBadge.classList.remove('is-connected');
-      dom.btnOpenDeployPill.classList.remove('is-connected');
+      setRepoConnectionUi(dom, 'New Repo', false);
       return;
     }
-    dom.repoStatusBadge.textContent = 'Repo Connected';
-    dom.repoStatusBadge.classList.add('is-connected');
-    dom.btnOpenDeployPill.classList.add('is-connected');
+    setRepoConnectionUi(dom, 'Repo Connected', true);
 
     const loaded = loadArtConfigIntoMap(existing.config, state.currentYear);
     if (existing.config.flattenBackground !== undefined) {
@@ -181,11 +192,9 @@ async function checkExistingUserRepo(ctx: AuthCtx): Promise<void> {
     state.artworks = loaded;
     state.availableYears = computeAvailableYears(state);
     await hooks.onArtworkLoaded(sortedStampedYears(state)[0] ?? state.currentYear);
-    showToast(`Loaded artwork from @${state.auth.user.login}/${name}`, 'success', 3000);
+    showToast(`Loaded artwork from @${state.auth.user.login}/${cleanName.value}`, 'success', 3000);
   } catch {
-    dom.repoStatusBadge.textContent = 'Public Repo';
-    dom.repoStatusBadge.classList.remove('is-connected');
-    dom.btnOpenDeployPill.classList.remove('is-connected');
+    setRepoConnectionUi(dom, 'Public Repo', false);
   }
 }
 
@@ -236,8 +245,11 @@ async function promptInstallOrFixApp(ctx: AuthCtx, name: string): Promise<void> 
 }
 
 async function refreshStarredStatus(ctx: AuthCtx): Promise<void> {
-  if (ctx.state.auth.kind !== 'signed-in') return updateStarUi(ctx);
-  const starred = await checkRepoStarred(ctx.state.auth.token, 'kbtale', 'gitstamp');
+  if (ctx.state.auth.kind !== 'signed-in') {
+    updateStarUi(ctx);
+    return;
+  }
+  const starred = await checkRepoStarred(ctx.state.auth.token, SOURCE_REPO_OWNER, SOURCE_REPO_NAME);
   if (ctx.state.auth.kind === 'signed-in') {
     ctx.state.auth = { ...ctx.state.auth, starredSourceRepo: starred };
   }
@@ -253,6 +265,34 @@ function signOut(ctx: AuthCtx): void {
   updateAuthDisplay(ctx);
 }
 
+function renderProfileBadge(ctx: AuthCtx, login: string, avatarUrl: string): HTMLElement {
+  const avatar = isSafeHttpsUrl(avatarUrl)
+    ? el('img', {
+        className: 'user-avatar',
+        attrs: { src: avatarUrl, alt: login, width: '22', height: '22' }
+      })
+    : null;
+
+  const profileLink = el('a', {
+    text: `@${login}`,
+    attrs: {
+      href: `https://github.com/${encodeURIComponent(login)}`,
+      target: '_blank',
+      rel: 'noopener noreferrer',
+      style: 'color: inherit; font-weight: 600;'
+    }
+  });
+
+  const logoutBtn = el('button', {
+    className: 'btn btn-ghost btn-sm',
+    text: 'Logout',
+    attrs: { type: 'button', id: 'btn-logout' }
+  });
+  logoutBtn.addEventListener('click', () => signOut(ctx));
+
+  return el('div', { className: 'user-profile-badge' }, [avatar, profileLink, logoutBtn]);
+}
+
 function updateAuthDisplay(ctx: AuthCtx): void {
   const { dom, state, hooks } = ctx;
   if (state.auth.kind === 'signed-in') {
@@ -261,8 +301,7 @@ function updateAuthDisplay(ctx: AuthCtx): void {
       state.selection = { kind: 'idle', targetYear: state.currentYear };
     }
     dom.btnOpenAuth.style.display = 'none';
-    dom.authStatusContainer.innerHTML = `<div class="user-profile-badge"><img src="${user.avatar_url}" alt="${user.login}" width="22" height="22" class="user-avatar" /><a href="https://github.com/${user.login}" target="_blank" rel="noopener noreferrer" style="color: inherit; font-weight: 600;">@${user.login}</a><button type="button" class="btn btn-ghost btn-sm" id="btn-logout">Logout</button></div>`;
-    document.getElementById('btn-logout')?.addEventListener('click', () => signOut(ctx));
+    dom.authStatusContainer.replaceChildren(renderProfileBadge(ctx, user.login, user.avatar_url));
     updateStarUi(ctx);
     updateTargetRepoLink(ctx);
     void refreshStarredStatus(ctx);
@@ -273,20 +312,56 @@ function updateAuthDisplay(ctx: AuthCtx): void {
     return;
   }
 
-  dom.authStatusContainer.innerHTML = '';
+  dom.authStatusContainer.replaceChildren();
   dom.btnOpenAuth.style.display = 'inline-flex';
-  dom.repoStatusBadge.textContent = 'Public Repo';
-  dom.repoStatusBadge.classList.remove('is-connected');
-  dom.btnOpenDeployPill.classList.remove('is-connected');
+  setRepoConnectionUi(dom, 'Public Repo', false);
   updateStarUi(ctx);
   updateAppInstallBanner(ctx);
   updateTargetRepoLink(ctx);
   hooks.onStateChanged();
 }
 
+function requireValidRepoName(dom: StudioDom): string | null {
+  const clean = sanitizeRepoName(repoName(dom));
+  if (!clean.ok) {
+    showToast(clean.error, 'error');
+    return null;
+  }
+  return clean.value;
+}
+
+async function executeDeploy(ctx: AuthCtx, name: string, years: number[]): Promise<void> {
+  const { dom, state } = ctx;
+  if (state.auth.kind !== 'signed-in') return;
+  const signedIn = state.auth;
+  const artData = buildDeployArtPayload({
+    user: signedIn.user,
+    sortedYears: years,
+    currentYear: state.currentYear,
+    getArtworkForYear: (yr) => state.artworks.get(yr),
+    fallbackMatrix: activeArtwork(state)?.matrix ?? [],
+    flattenBackground: state.flattenBackground
+  });
+  const shouldStar = dom.optInStarRepo.checked && !signedIn.starredSourceRepo;
+  await deployArtworkToGithub({
+    token: signedIn.token,
+    user: signedIn.user,
+    repoName: name,
+    artData,
+    webAppUrl: window.location.href,
+    starSourceRepo: shouldStar,
+    callbacks: { onStep: (s, st, txt) => setStepUi(dom, s, st, txt) }
+  });
+  if (shouldStar) await refreshStarredStatus(ctx);
+  await refreshAppInstallation(ctx);
+  showToast(`Deployed to @${signedIn.user.login}/${name}. Render workflow running.`, 'success', 5500);
+}
+
 async function handleDeploy(ctx: AuthCtx): Promise<void> {
   const { dom, state } = ctx;
-  const name = repoName(dom);
+  const name = requireValidRepoName(dom);
+  if (!name) return;
+
   if (state.auth.kind !== 'signed-in') {
     saveStudioDraft(state, name);
     await initiatePkceLogin({ clientId: state.clientId, redirectUri: redirectUri() });
@@ -294,39 +369,24 @@ async function handleDeploy(ctx: AuthCtx): Promise<void> {
   }
   if (state.install.kind === 'not-installed') {
     await refreshAppInstallation(ctx);
-    if (state.install.kind === 'not-installed') return promptInstallOrFixApp(ctx, name);
+    if (state.install.kind === 'not-installed') {
+      await promptInstallOrFixApp(ctx, name);
+      return;
+    }
   }
   const years = sortedStampedYears(state);
-  if (years.length === 0) return showToast('Stamp at least one year before deploying.', 'error');
+  if (years.length === 0) {
+    showToast('Stamp at least one year before deploying.', 'error');
+    return;
+  }
 
   dom.deployStepsContainer.style.display = 'flex';
   dom.btnDeploy.disabled = true;
   dom.btnUnstamp.disabled = true;
   dom.btnDeploy.textContent = 'Deploying…';
-  const signedIn = state.auth;
 
   try {
-    const artData = buildDeployArtPayload({
-      user: signedIn.user,
-      sortedYears: years,
-      currentYear: state.currentYear,
-      getArtworkForYear: (yr) => state.artworks.get(yr),
-      fallbackMatrix: activeArtwork(state)?.matrix ?? [],
-      flattenBackground: state.flattenBackground
-    });
-    const shouldStar = dom.optInStarRepo.checked && !signedIn.starredSourceRepo;
-    await deployArtworkToGithub({
-      token: signedIn.token,
-      user: signedIn.user,
-      repoName: name,
-      artData,
-      webAppUrl: window.location.href,
-      starSourceRepo: shouldStar,
-      callbacks: { onStep: (s, st, txt) => setStepUi(dom, s, st, txt) }
-    });
-    if (shouldStar) await refreshStarredStatus(ctx);
-    await refreshAppInstallation(ctx);
-    showToast(`Deployed to @${signedIn.user.login}/${name}. Render workflow running.`, 'success', 5500);
+    await executeDeploy(ctx, name, years);
   } catch (err: unknown) {
     const msg = errorMessage(err);
     const step = activeRunningStep(dom);
@@ -347,7 +407,9 @@ async function handleUnstamp(ctx: AuthCtx): Promise<void> {
     showToast('Sign in with GitHub first to unstamp an art repository.', 'info');
     return;
   }
-  const name = repoName(dom);
+  const name = requireValidRepoName(dom);
+  if (!name) return;
+
   const signedIn = state.auth;
   const ok = await showConfirmDialog({
     title: `Delete & Unstamp @${signedIn.user.login}/${name}?`,
@@ -373,9 +435,7 @@ async function handleUnstamp(ctx: AuthCtx): Promise<void> {
       webAppUrl: window.location.href,
       callbacks: { onStep: (s, st, txt) => setStepUi(dom, s, st, txt) }
     });
-    dom.repoStatusBadge.textContent = 'New Repo';
-    dom.repoStatusBadge.classList.remove('is-connected');
-    dom.btnOpenDeployPill.classList.remove('is-connected');
+    setRepoConnectionUi(dom, 'New Repo', false);
     state.contributionsCache.clear();
     await loadUserContributions(ctx, activePreviewYear(state));
     showToast(`Deleted @${signedIn.user.login}/${name}. Stamped commits removed from your graph.`, 'success', 5500);
@@ -395,19 +455,19 @@ async function handleUnstamp(ctx: AuthCtx): Promise<void> {
 
 async function handleStarClick(ctx: AuthCtx): Promise<void> {
   if (ctx.state.auth.kind !== 'signed-in' || ctx.state.auth.starredSourceRepo) {
-    openExternalTab('https://github.com/kbtale/gitstamp');
+    openExternalTab(SOURCE_REPO_URL);
     return;
   }
   ctx.dom.btnStarRepoLoggedIn.disabled = true;
-  const starred = await starRepo(ctx.state.auth.token, 'kbtale', 'gitstamp');
+  const starred = await starRepo(ctx.state.auth.token, SOURCE_REPO_OWNER, SOURCE_REPO_NAME);
   ctx.dom.btnStarRepoLoggedIn.disabled = false;
   if (starred && ctx.state.auth.kind === 'signed-in') {
     ctx.state.auth = { ...ctx.state.auth, starredSourceRepo: true };
     updateStarUi(ctx);
     showToast('Starred kbtale/gitstamp on GitHub. Thank you!', 'success', 3200);
-  } else {
-    openExternalTab('https://github.com/kbtale/gitstamp');
+    return;
   }
+  openExternalTab(SOURCE_REPO_URL);
 }
 
 function needsInstallRefresh(state: StudioState): boolean {
@@ -432,9 +492,13 @@ export function createStudioAuthController(dom: StudioDom, state: StudioState, h
       });
       dom.btnDeploy.addEventListener('click', () => void handleDeploy(ctx));
       dom.btnUnstamp.addEventListener('click', () => void handleUnstamp(ctx));
-      window.addEventListener('focus', () => { if (needsInstallRefresh(state)) void refreshAppInstallation(ctx, true); });
+      window.addEventListener('focus', () => {
+        if (needsInstallRefresh(state)) void refreshAppInstallation(ctx, true);
+      });
       document.addEventListener('visibilitychange', () => {
-        if (document.visibilityState === 'visible' && needsInstallRefresh(state)) void refreshAppInstallation(ctx, true);
+        if (document.visibilityState === 'visible' && needsInstallRefresh(state)) {
+          void refreshAppInstallation(ctx, true);
+        }
       });
       window.addEventListener('gitstamp:auth-expired', () => signOut(ctx));
     },

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseArtMatrix, serializeArtMatrix } from '../art-io';
-import { ContributionLevel } from '../../types';
+import type { ContributionLevel } from '../../types';
 
 describe('art-io serialization', () => {
   it('roundtrips exported art JSON cleanly', () => {

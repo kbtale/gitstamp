@@ -5,7 +5,7 @@ import {
   generateReadme,
   generateRenderWorkflow
 } from '../templates';
-import { ContributionLevel } from '../../types';
+import type { ContributionLevel } from '../../types';
 
 describe('generateReadme', () => {
   const sampleMatrix: ContributionLevel[][] = Array.from({ length: 7 }, () =>

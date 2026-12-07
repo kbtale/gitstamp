@@ -1,4 +1,4 @@
-import { ContributionLevel, Matrix } from '../types';
+import type { ContributionLevel, Matrix } from '../types';
 
 export const COMMIT_WEIGHTS: Record<ContributionLevel, number> = {
   0: 0,

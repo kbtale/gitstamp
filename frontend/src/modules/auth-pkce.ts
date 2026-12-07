@@ -1,4 +1,5 @@
-import { UserProfile } from '../types';
+import type { UserProfile } from '../types';
+import { isRecord } from './validation';
 
 const KEYS = {
   verifier: 'gitstamp_pkce_verifier',
@@ -9,12 +10,7 @@ const KEYS = {
 
 export interface PkceConfig {
   clientId: string;
-  appSlug?: string;
   redirectUri: string;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null;
 }
 
 function isLocalhost(): boolean {
@@ -73,9 +69,14 @@ async function exchangeToken(url: string, body: Record<string, string>): Promise
 
 async function requestAccessToken(payload: Record<string, string>, redirectUri: string): Promise<string> {
   const proxyData = await exchangeToken('/api/token', payload).catch(() => null);
-  if (proxyData && typeof proxyData.access_token === 'string') return proxyData.access_token;
+  if (proxyData && typeof proxyData.access_token === 'string' && proxyData.access_token) {
+    return proxyData.access_token;
+  }
 
-  const direct = await exchangeToken('https://github.com/login/oauth/access_token', { ...payload, redirect_uri: redirectUri });
+  const direct = await exchangeToken('https://github.com/login/oauth/access_token', {
+    ...payload,
+    redirect_uri: redirectUri
+  });
   if (!direct) throw new Error('Token request failed');
   if (typeof direct.error === 'string') {
     throw new Error(typeof direct.error_description === 'string' ? direct.error_description : direct.error);
@@ -110,15 +111,19 @@ export async function handlePkceCallback(config: PkceConfig): Promise<string | n
   return token;
 }
 
+export function expireAuth(): void {
+  clearAuth();
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('gitstamp:auth-expired'));
+  }
+}
+
 export async function fetchUserProfile(token: string): Promise<UserProfile> {
   const res = await fetch('https://api.github.com/user', {
     headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github.v3+json' }
   });
   if (!res.ok) {
-    if (res.status === 401) {
-      clearAuth();
-      window.dispatchEvent(new CustomEvent('gitstamp:auth-expired'));
-    }
+    if (res.status === 401) expireAuth();
     throw new Error(`Failed to fetch user profile: ${res.statusText}`);
   }
 
@@ -127,18 +132,17 @@ export async function fetchUserProfile(token: string): Promise<UserProfile> {
     throw new Error('Invalid GitHub user profile response');
   }
   const user: UserProfile = {
-    id: data.id,
     login: data.login,
     name: typeof data.name === 'string' && data.name ? data.name : data.login,
     avatar_url: typeof data.avatar_url === 'string' ? data.avatar_url : '',
-    noreply_email: `${data.id}+${data.login}@users.noreply.github.com`
+    noreply_email: `${String(data.id)}+${data.login}@users.noreply.github.com`
   };
   sessionStorage.setItem(KEYS.profile, JSON.stringify(user));
   return user;
 }
 
 export function getStoredToken(): string | null {
-  return sessionStorage.getItem(KEYS.token) ?? localStorage.getItem(KEYS.token);
+  return sessionStorage.getItem(KEYS.token);
 }
 
 export function setStoredToken(token: string): void {
@@ -152,7 +156,6 @@ export function getStoredUser(): UserProfile | null {
     const parsed: unknown = JSON.parse(raw);
     if (!isRecord(parsed) || typeof parsed.login !== 'string') return null;
     return {
-      id: typeof parsed.id === 'number' ? parsed.id : undefined,
       login: parsed.login,
       name: typeof parsed.name === 'string' ? parsed.name : parsed.login,
       avatar_url: typeof parsed.avatar_url === 'string' ? parsed.avatar_url : '',

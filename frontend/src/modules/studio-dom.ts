@@ -6,6 +6,13 @@ export function byId<T extends HTMLElement>(id: string, ctor: new () => T): T {
   return node;
 }
 
+function applyElementAttrs(node: HTMLElement, attrs: Record<string, string> | undefined): void {
+  if (!attrs) return;
+  for (const [key, val] of Object.entries(attrs)) {
+    node.setAttribute(key, val);
+  }
+}
+
 export function el<K extends keyof HTMLElementTagNameMap>(
   tag: K,
   props: {
@@ -22,14 +29,8 @@ export function el<K extends keyof HTMLElementTagNameMap>(
   if (props.text !== undefined) node.textContent = props.text;
   if (props.html !== undefined) node.innerHTML = props.html;
   if (props.title) node.title = props.title;
-  if (props.attrs) {
-    for (const [key, val] of Object.entries(props.attrs)) {
-      node.setAttribute(key, val);
-    }
-  }
-  for (const child of children) {
-    if (child !== null && child !== undefined) node.append(child);
-  }
+  applyElementAttrs(node, props.attrs);
+  node.append(...children.filter((child): child is Node | string => child !== null && child !== undefined));
   return node;
 }
 

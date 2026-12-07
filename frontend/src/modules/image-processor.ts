@@ -1,4 +1,4 @@
-import { ContributionLevel, Matrix, ProcessingMode } from '../types';
+import type { ContributionLevel, Matrix, ProcessingMode } from '../types';
 import { clampLevel } from './matrix-utils';
 import { calculateOtsu, computeLuminanceHistogram } from './otsu';
 
@@ -10,7 +10,7 @@ export interface ProcessedImageResult {
   width: number;
   height: number;
   separability: number;
-  suggestedInvert?: boolean;
+  suggestedInvert: boolean;
 }
 
 export interface ImageProcessingOptions {
@@ -25,6 +25,13 @@ type Rgb = readonly [number, number, number];
 interface Bounds { minX: number; minY: number; maxX: number; maxY: number }
 interface Polarity { perimeterIsDark: boolean; hasAlphaBackground: boolean; hasUniformBorder: boolean; bgRgb: Rgb }
 interface CellSample { lum: number; avgAlpha: number; effAlpha: number }
+interface GridSampleContext {
+  data: Uint8ClampedArray;
+  analysisW: number;
+  useDist: boolean;
+  bg: Rgb;
+  foregroundIsDark: boolean;
+}
 
 type QuantizeStrategy =
   | { kind: 'alpha-mask'; threshold: number; invert: boolean }
@@ -237,19 +244,9 @@ function stepKMeans(sorted: number[], centroids: number[]): boolean {
   return moved;
 }
 
-function computeKMeansCutoffs(values: number[], k: number, fallback: number[]): number[] {
-  if (values.length < k * 2) return fallback;
-  const sorted = sortAsc(values);
-  if ((sorted[sorted.length - 1] ?? 0) - (sorted[0] ?? 0) < 0.08) return fallback;
-
-  const centroids = Array.from({ length: k }, (_, i) => percentile(sorted, (i + 0.5) / k));
-  for (let iter = 0; iter < 12; iter++) {
-    if (!stepKMeans(sorted, centroids)) break;
-  }
-
-  const ordered = sortAsc(centroids);
+function midpointsFromCentroids(ordered: number[], fallback: number[]): number[] {
   const cutoffs: number[] = [];
-  for (let i = 0; i < k - 1; i++) {
+  for (let i = 0; i < ordered.length - 1; i++) {
     const a = ordered[i] ?? 0;
     const b = ordered[i + 1] ?? 0;
     if (b - a < 0.02) return fallback;
@@ -258,7 +255,25 @@ function computeKMeansCutoffs(values: number[], k: number, fallback: number[]): 
   return cutoffs;
 }
 
-function sampleInteriorValues(data: Uint8ClampedArray, w: number, bounds: Bounds, useDist: boolean, bg: Rgb) {
+function computeKMeansCutoffs(values: number[], k: number, fallback: number[]): number[] {
+  if (values.length < k * 2) return fallback;
+  const sorted = sortAsc(values);
+  if ((sorted.at(-1) ?? 0) - (sorted[0] ?? 0) < 0.08) return fallback;
+
+  const centroids = Array.from({ length: k }, (_, i) => percentile(sorted, (i + 0.5) / k));
+  for (let iter = 0; iter < 12; iter++) {
+    if (!stepKMeans(sorted, centroids)) break;
+  }
+  return midpointsFromCentroids(sortAsc(centroids), fallback);
+}
+
+function sampleInteriorValues(
+  data: Uint8ClampedArray,
+  w: number,
+  bounds: Bounds,
+  useDist: boolean,
+  bg: Rgb
+) {
   const all: number[] = [];
   const rim: number[] = [];
   for (let y = bounds.minY; y <= bounds.maxY; y++) {
@@ -285,12 +300,8 @@ function detectAutoMode(values: number[], separability: number): 'bicolor' | 'gr
 }
 
 function sampleSingleCell(
-  data: Uint8ClampedArray,
-  analysisW: number,
-  rect: { x0: number; x1: number; y0: number; y1: number },
-  useDist: boolean,
-  bg: Rgb,
-  foregroundIsDark: boolean
+  ctx: GridSampleContext,
+  rect: { x0: number; x1: number; y0: number; y1: number }
 ): CellSample {
   let opaqueSum = 0;
   let opaqueCount = 0;
@@ -299,17 +310,17 @@ function sampleSingleCell(
 
   for (let y = rect.y0; y < rect.y1; y++) {
     for (let x = rect.x0; x < rect.x1; x++) {
-      const [r, g, b, a] = rgbAt(data, (y * analysisW + x) * 4);
+      const [r, g, b, a] = rgbAt(ctx.data, (y * ctx.analysisW + x) * 4);
       alphaSum += a;
       pixels++;
       if (a >= 128) {
-        opaqueSum += useDist ? 255 - colorDistance(r, g, b, bg) : luma(r, g, b);
+        opaqueSum += ctx.useDist ? 255 - colorDistance(r, g, b, ctx.bg) : luma(r, g, b);
         opaqueCount++;
       }
     }
   }
   const avgAlpha = pixels > 0 ? alphaSum / pixels : 0;
-  const fallbackLum = foregroundIsDark ? 255 : 0;
+  const fallbackLum = ctx.foregroundIsDark ? 255 : 0;
   return {
     lum: opaqueCount > 0 ? Math.round(opaqueSum / opaqueCount) : fallbackLum,
     avgAlpha,
@@ -323,15 +334,7 @@ function axisRange(index: number, total: number, start: number, span: number, li
   return [lo, hi];
 }
 
-function sampleGridCells(
-  data: Uint8ClampedArray,
-  analysisW: number,
-  bounds: Bounds,
-  width: number,
-  useDist: boolean,
-  bg: Rgb,
-  foregroundIsDark: boolean
-): CellSample[][] {
+function sampleGridCells(ctx: GridSampleContext, bounds: Bounds, width: number): CellSample[][] {
   const cropW = bounds.maxX - bounds.minX + 1;
   const cropH = bounds.maxY - bounds.minY + 1;
 
@@ -339,7 +342,7 @@ function sampleGridCells(
     const [y0, y1] = axisRange(row, 7, bounds.minY, cropH, bounds.maxY + 1);
     return Array.from({ length: width }, (_c, col) => {
       const [x0, x1] = axisRange(col, width, bounds.minX, cropW, bounds.maxX + 1);
-      return sampleSingleCell(data, analysisW, { x0, x1, y0, y1 }, useDist, bg, foregroundIsDark);
+      return sampleSingleCell(ctx, { x0, x1, y0, y1 });
     });
   });
 }
@@ -361,19 +364,26 @@ function collectBicolorDensity(cells: CellSample[], threshold: number, useAlphaM
   return { values, density: cells.length > 0 ? active / cells.length : 0 };
 }
 
+function adjustThresholdFromTarget(
+  targetVal: number,
+  threshold: number,
+  useAlphaMask: boolean,
+  invert: boolean
+): number {
+  const delta = invert ? -1 : 1;
+  if (!useAlphaMask) return clamp(targetVal + delta, 15, 240);
+  return targetVal > 0 ? clamp(255 - targetVal + delta, 15, 240) : threshold;
+}
+
 function rebalanceBicolorThreshold(cells: CellSample[][], threshold: number, useAlphaMask: boolean, invert: boolean): number {
   const { values, density } = collectBicolorDensity(cells.flat(), threshold, useAlphaMask, invert);
   if (values.length === 0 || (density >= 0.05 && density <= 0.9)) return threshold;
   const sorted = sortAsc(values);
-  const spread = (sorted.at(-1) ?? 0) - (sorted[0] ?? 0);
-  if (spread <= 4) return threshold;
+  if ((sorted.at(-1) ?? 0) - (sorted[0] ?? 0) <= 4) return threshold;
 
   const targetRatio = density < 0.05 ? 0.15 : 0.78;
-  const pickFromStart = useAlphaMask === invert;
-  const targetVal = percentile(sorted, pickFromStart ? targetRatio : 1 - targetRatio);
-  const delta = invert ? -1 : 1;
-  if (!useAlphaMask) return clamp(targetVal + delta, 15, 240);
-  return targetVal > 0 ? clamp(255 - targetVal + delta, 15, 240) : threshold;
+  const targetVal = percentile(sorted, useAlphaMask === invert ? targetRatio : 1 - targetRatio);
+  return adjustThresholdFromTarget(targetVal, threshold, useAlphaMask, invert);
 }
 
 function quantizeLevel(value: number, cutoffs: number[], minLevel: 0 | 1): ContributionLevel {
@@ -381,6 +391,19 @@ function quantizeLevel(value: number, cutoffs: number[], minLevel: 0 | 1): Contr
     if (value >= (cutoffs[i] ?? 1)) return clampLevel(minLevel + i + 1);
   }
   return minLevel;
+}
+
+function quantizeOpaqueCell(
+  cell: CellSample,
+  strategy: Extract<QuantizeStrategy, { kind: 'bicolor' | 'grayscale' }>
+): ContributionLevel {
+  if (cell.effAlpha < 128) return strategy.invert ? 4 : 0;
+  if (strategy.kind === 'bicolor') {
+    return (cell.lum < strategy.threshold) !== strategy.invert ? 4 : 0;
+  }
+  const t = (cell.lum - strategy.minLum) / strategy.span;
+  const adj = Math.pow(clamp(strategy.invert ? t : 1 - t, 0, 1), strategy.gamma);
+  return quantizeLevel(adj, strategy.cutoffs, strategy.transparent ? 1 : 0);
 }
 
 function quantizeCell(cell: CellSample, strategy: QuantizeStrategy): ContributionLevel {
@@ -392,13 +415,7 @@ function quantizeCell(cell: CellSample, strategy: QuantizeStrategy): Contributio
     const cov = Math.pow(clamp(strategy.invert ? 1 - raw : raw, 0, 1), strategy.gamma);
     return quantizeLevel(cov, [0.12, 0.3, 0.55, 0.8], 0);
   }
-  if (cell.effAlpha < 128) return strategy.invert ? 4 : 0;
-  if (strategy.kind === 'bicolor') {
-    return (cell.lum < strategy.threshold) !== strategy.invert ? 4 : 0;
-  }
-  const t = (cell.lum - strategy.minLum) / strategy.span;
-  const adj = Math.pow(clamp(strategy.invert ? t : 1 - t, 0, 1), strategy.gamma);
-  return quantizeLevel(adj, strategy.cutoffs, strategy.transparent ? 1 : 0);
+  return quantizeOpaqueCell(cell, strategy);
 }
 
 function resolveColorAnalysis(data: Uint8ClampedArray, polarity: Polarity) {
@@ -459,22 +476,27 @@ function computeLumaSpan(cells: CellSample[][]): { minLum: number; span: number 
   return { minLum, span: Math.max(1, maxLum - minLum) };
 }
 
-function resolveInvertAndMode(
-  interior: { all: number[]; rim: number[] },
-  polarity: Polarity,
-  useColorDistance: boolean,
-  lumRange: number,
-  lumSep: number,
-  otsuSep: number,
-  options: ImageProcessingOptions
-) {
+function isRimDark(polarity: Polarity, rim: number[]): boolean {
+  if (polarity.hasAlphaBackground && rim.length > 0) {
+    return percentile(sortAsc(rim), 0.5) < 120;
+  }
+  return polarity.perimeterIsDark;
+}
+
+function resolveInvertAndMode(params: {
+  interior: { all: number[]; rim: number[] };
+  polarity: Polarity;
+  useColorDistance: boolean;
+  lumRange: number;
+  lumSep: number;
+  otsuSep: number;
+  options: ImageProcessingOptions;
+}) {
+  const { interior, polarity, useColorDistance, lumRange, lumSep, otsuSep, options } = params;
   const sorted = sortAsc(interior.all);
   const interiorSpan = sorted.length > 10 ? percentile(sorted, 0.95) - percentile(sorted, 0.05) : lumRange;
-  const rimIsDark = polarity.hasAlphaBackground && interior.rim.length > 0
-    ? percentile(sortAsc(interior.rim), 0.5) < 120
-    : polarity.perimeterIsDark;
   const isSolidAlpha = polarity.hasAlphaBackground && (interiorSpan < 55 || lumSep < 0.35);
-  const suggestedInvert = !isSolidAlpha && !useColorDistance && rimIsDark;
+  const suggestedInvert = !isSolidAlpha && !useColorDistance && isRimDark(polarity, interior.rim);
   const invert = options.autoDetectInvert ? suggestedInvert : (options.invert ?? false);
   const activeMode = options.mode === 'auto' ? detectAutoMode(interior.all, otsuSep) : options.mode;
   return { isSolidAlpha, suggestedInvert, invert, activeMode };
@@ -515,11 +537,21 @@ export function processImageToMatrix(img: HTMLImageElement, options: ImageProces
 
   const { useColorDistance, otsu, lumOtsu, lumRange } = resolveColorAnalysis(data, polarity);
   const interior = sampleInteriorValues(data, canvas.width, bounds, useColorDistance, polarity.bgRgb);
-  const { isSolidAlpha, suggestedInvert, invert, activeMode } = resolveInvertAndMode(
-    interior, polarity, useColorDistance, lumRange, lumOtsu.separability, otsu.separability, options
-  );
+  const { isSolidAlpha, suggestedInvert, invert, activeMode } = resolveInvertAndMode({
+    interior,
+    polarity,
+    useColorDistance,
+    lumRange,
+    lumSep: lumOtsu.separability,
+    otsuSep: otsu.separability,
+    options
+  });
 
-  const cells = sampleGridCells(data, canvas.width, bounds, width, useColorDistance, polarity.bgRgb, !invert);
+  const cells = sampleGridCells(
+    { data, analysisW: canvas.width, useDist: useColorDistance, bg: polarity.bgRgb, foregroundIsDark: !invert },
+    bounds,
+    width
+  );
   const useAlphaMask = isSolidAlpha && activeMode === 'bicolor';
   const { minLum, span } = computeLumaSpan(cells);
   const useAlphaCoverage = isSolidAlpha && activeMode === 'grayscale' && span < 24;
@@ -534,7 +566,15 @@ export function processImageToMatrix(img: HTMLImageElement, options: ImageProces
   });
 
   const strategy = buildQuantizeStrategy({
-    useAlphaMask, useAlphaCoverage, activeMode, threshold, invert, minLum, span, cells, hasTransparency
+    useAlphaMask,
+    useAlphaCoverage,
+    activeMode,
+    threshold,
+    invert,
+    minLum,
+    span,
+    cells,
+    hasTransparency
   });
 
   return {

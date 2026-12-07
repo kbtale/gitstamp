@@ -1,18 +1,18 @@
 import { createUndoStack } from '@ui-sdk/core';
-import { ContributionLevel, Matrix } from '../types';
+import type { ContributionLevel, Matrix } from '../types';
 import { cellAt, clampLevel, cloneMatrix, emptyMatrix, matrixWidth } from './matrix-utils';
 
 export type MatrixListener = (matrix: Matrix) => void;
 
 interface MatrixSnapshot {
   matrix: Matrix;
-  label?: string;
+  label: string | undefined;
 }
 
 export class MatrixStore {
   private matrix: Matrix;
   private width: number;
-  private label?: string;
+  private label: string | undefined;
   private undoStack: ReturnType<typeof createUndoStack<MatrixSnapshot>>;
   private readonly listeners = new Set<MatrixListener>();
   private isPointerDown = false;
@@ -136,7 +136,9 @@ export class MatrixStore {
   public subscribe(listener: MatrixListener): () => void {
     this.listeners.add(listener);
     listener(this.getMatrix());
-    return () => this.listeners.delete(listener);
+    return () => {
+      this.listeners.delete(listener);
+    };
   }
 
   private notify(): void {
