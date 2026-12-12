@@ -15,7 +15,7 @@
 <br />
 
 <a href="https://gitstamp.carlosblog.com">
-  <img src="./frontend/public/banner.svg" alt="GitStamp contribution graph studio preview" width="100%" />
+  <img src="./frontend/public/banner.png" alt="GitStamp contribution graph studio preview" width="100%" />
 </a>
 
 </div>
@@ -36,9 +36,14 @@
 
 ## Architecture
 
-<div align="center">
-  <img src="./frontend/public/architecture.svg" alt="GitStamp 3-step architecture: Design in Studio, Isolated Art Repository, Weekly Self-Centering" width="100%" />
-</div>
+```mermaid
+flowchart LR
+  Studio["GitStamp Studio"] -->|"OAuth PKCE"| Repo["Dedicated Art Repo (art.json)"]
+  Repo -->|"Push or weekly Sunday cron"| Actions["GitHub Actions (render.mjs)"]
+  Actions -->|"GraphQL quartile calibration"| Import["Orphan branch (git fast-import)"]
+  Import -->|"Indexed batch push"| Graph["GitHub Profile Graph"]
+  Studio -.->|"One-click Unstamp"| Clean["Delete Art Repo (clean revert)"]
+```
 
 - **GraphQL Quartile Calibration:** Reads your real contribution counts before rendering and computes the exact commit count per cell needed to hit GitHub intensity levels `1` through `4`.
 - **Smart No-Op & Budget Safety:** Skips rewriting history when the commit plan has not changed, omits weekly cron schedules for static past years, jitters Sunday UTC slots for rolling years, and enforces a safety commit cap.
