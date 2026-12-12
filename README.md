@@ -56,6 +56,8 @@ npm run dev
 ## Verification
 
 ```bash
+npm run lint
+npm run lint:scripts
 npm --prefix frontend run typecheck
 npm test
 npm run build
